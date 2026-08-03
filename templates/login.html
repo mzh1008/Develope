@@ -33,6 +33,18 @@ login.html — 用户登录页面
         -->
         <form method="POST" action="{{ url_for('login') }}" class="auth-form">
 
+            <!-- ---------- 身份选择（第一栏） ----------
+            普通用户 → is_reviewer=0；语料贡献人 → is_reviewer=1 -->
+            <div class="form-group">
+                <label for="identity" class="form-label">
+                    身份
+                </label>
+                <select id="identity" name="identity" class="form-input" required>
+                    <option value="user" selected>普通用户</option>
+                    <option value="contributor">语料贡献人</option>
+                </select>
+            </div>
+
             <!-- ---------- 账号输入框 ---------- -->
             <div class="form-group">
                 <label for="account" class="form-label">

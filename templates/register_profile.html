@@ -1,0 +1,32 @@
+<!--
+============================================================================
+register_profile.html — 注册第二步：详细信息
+============================================================================
+表单与脚本复用共用片段（_profile_form_fields / _profile_form_js），
+个人中心补录信息时格式与此一致。
+必填（*）：出生年月、籍贯、职业、受教育程度；其余选填。
+页面较长，可上下滚动。末尾"完成"按钮提交后进入主界面。
+-->
+{% extends "base.html" %}
+{% block title %}填写详细信息 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container" style="max-width:760px;">
+    <h1 class="page-title">填写详细信息</h1>
+    <p class="page-desc">第 2 步 / 共 2 步 · 带 <span style="color:#c62828;">*</span> 为必填，其余选填。</p>
+
+    <div class="search-panel">
+        {% set pf = none %}
+        {% set form_action = url_for('register_profile') %}
+        {% set form_type = none %}
+        {% set submit_text = '完 成' %}
+        {% include "_profile_form_fields.html" with context %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% set pf = none %}
+{% set strict = true %}
+{% include "_profile_form_js.html" with context %}
+{% endblock %}

@@ -1,0 +1,130 @@
+<!--
+============================================================================
+contributor_review.html — 语料贡献者申请投票列表（仅语料贡献人可见）
+============================================================================
+展示所有待投票申请：申请人全部信息（昵称/账号/邮箱/电话/积分/贡献统计/
+详细信息）+ 申请自述 + 我的投票状态 + 实时票数进度；同意/拒绝投票按钮。
+通过条件：同意票 ≥ 当前语料贡献人总数的一半。
+-->
+{% extends "base.html" %}
+{% block title %}审核语料贡献人申请 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">审核语料贡献人申请</h1>
+    <p class="page-desc">
+        共 {{ total_reviewers }} 位语料贡献人，通过条件：同意票 ≥ {{ need_approve }} 票（半数及以上）。
+    </p>
+
+    <!-- 状态筛选 -->
+    <div class="search-tabs">
+        <a href="{{ url_for('contributor_review', status='pending') }}"
+           class="search-tab {% if current_status == 'pending' %}active{% endif %}">待投票</a>
+        <a href="{{ url_for('contributor_review', status='approved') }}"
+           class="search-tab {% if current_status == 'approved' %}active{% endif %}">已通过</a>
+        <a href="{{ url_for('contributor_review', status='rejected') }}"
+           class="search-tab {% if current_status == 'rejected' %}active{% endif %}">已拒绝</a>
+    </div>
+
+    {% if not items %}<div class="empty-state"><p>当前没有{{ '待投票' if current_status=='pending' else '已通过' if current_status=='approved' else '已拒绝' }}的申请。</p></div>{% endif %}
+
+    {% for item in items %}
+    {% set ap = item.apply %}
+
+    {% if current_status == 'pending' %}
+    <!-- ==================== 待投票：完整信息 + 投票按钮 ==================== -->
+    <div class="search-panel">
+        <h2>
+            申请人：{{ item.user.username if item.user else '用户#' + ap.applicant_id|string }}
+            <span class="entry-category-tag">待投票</span>
+            {% if item.my_vote %}
+            <span class="record-status-tag status-{{ item.my_vote == 'approve' and 'approved' or 'rejected' }}">
+                我已投：{{ '同意' if item.my_vote == 'approve' else '拒绝' }}
+            </span>
+            {% endif %}
+        </h2>
+
+        <!-- 申请人全部信息 -->
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>账号：</strong>{{ item.user.account if item.user else '-' }}</span>
+            <span class="phonology-item"><strong>姓名：</strong>{{ item.user.real_name if item.user else '-' }}</span>
+            <span class="phonology-item"><strong>邮箱：</strong>{{ item.user.email if item.user else '-' }}</span>
+            <span class="phonology-item"><strong>电话：</strong>{{ item.user.phone if item.user else '-' }}</span>
+            <span class="phonology-item"><strong>积分：</strong>{{ item.user.points if item.user else 0 }}</span>
+            <span class="phonology-item"><strong>贡献词条：</strong>{{ item.entry_count }}</span>
+            <span class="phonology-item"><strong>提交记录：</strong>{{ item.record_count }}</span>
+            <span class="phonology-item"><strong>注册时间：</strong>{{ item.user.created_at.strftime('%Y-%m-%d') if item.user and item.user.created_at else '-' }}</span>
+        </div>
+
+        {% if item.user %}
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>出生年月：</strong>{{ item.user.birth_month or '-' }}</span>
+            <span class="phonology-item"><strong>籍贯：</strong>{{ item.user.native_place or '-' }}{{ item.user.native_place_detail or '' }}</span>
+            <span class="phonology-item"><strong>职业：</strong>{{ item.user.occupation or '-' }}</span>
+            <span class="phonology-item"><strong>受教育程度：</strong>{{ item.user.education or '-' }}</span>
+            <span class="phonology-item"><strong>幼年语言环境：</strong>{{ item.user.childhood_language or '-' }}</span>
+            <span class="phonology-item"><strong>居住地：</strong>{{ item.user.lived_places or '-' }}</span>
+            <span class="phonology-item"><strong>能说语言：</strong>{{ item.user.languages_spoken or '-' }}</span>
+        </div>
+        {% endif %}
+
+        <!-- 申请自述 -->
+        <div style="background:var(--bg,#f7f7f7); border-radius:6px; padding:12px; margin:10px 0;">
+            <p class="form-hint" style="margin-bottom:4px;"><strong>申请原因 / 个人自述：</strong></p>
+            <p style="white-space:pre-wrap; margin:0;">{{ ap.reason }}</p>
+        </div>
+
+        <!-- 票数进度 -->
+        <p class="form-hint">
+            票数：<strong style="color:#2e7d32;">同意 {{ ap.approve_count }}</strong>
+            / <strong style="color:#c62828;">拒绝 {{ ap.reject_count }}</strong>
+            / 已投 {{ ap.vote_count }} / 共 {{ total_reviewers }}
+        </p>
+
+        <!-- 投票操作 -->
+        {% if not item.my_vote %}
+        <div class="record-edit-actions" style="display:flex; gap:8px; margin-top:8px;">
+            <form method="POST" action="{{ url_for('contributor_vote', apply_id=ap.id) }}"
+                  onsubmit="return confirm('确定同意该用户成为语料贡献人？')">
+                <input type="hidden" name="vote" value="approve">
+                <button type="submit" class="btn btn-success btn-sm">同意</button>
+            </form>
+            <form method="POST" action="{{ url_for('contributor_vote', apply_id=ap.id) }}"
+                  onsubmit="return confirm('确定拒绝该申请？')">
+                <input type="hidden" name="vote" value="reject">
+                <button type="submit" class="btn btn-danger btn-sm">拒绝</button>
+            </form>
+        </div>
+        {% else %}
+        <p class="form-hint" style="margin-top:8px;">您已完成投票，等待其他语料贡献人投票。</p>
+        {% endif %}
+    </div>
+
+    {% else %}
+    <!-- ==================== 已处理：历史概要 ==================== -->
+    <div class="search-panel">
+        <h2>
+            申请人：{{ item.user.username if item.user else '用户#' + ap.applicant_id|string }}
+            <span class="record-status-tag status-{{ ap.status }}">
+                {{ '已通过' if ap.status == 'approved' else '已拒绝' }}
+            </span>
+            {% if ap.status == 'approved' and item.user and item.user.is_reviewer %}
+            <span class="entry-category-tag">现为语料贡献人</span>
+            {% endif %}
+        </h2>
+        <p class="form-hint" style="margin:6px 0;">
+            申请时间：{{ ap.created_at.strftime('%Y-%m-%d %H:%M') if ap.created_at else '-' }}
+            ｜ 票数：<span style="color:#2e7d32;">同意 {{ ap.approve_count }}</span>
+            / <span style="color:#c62828;">拒绝 {{ ap.reject_count }}</span>
+            {% if item.my_vote %}｜ 我的投票：{{ '同意' if item.my_vote == 'approve' else '拒绝' }}{% endif %}
+            {% if item.user %}｜ 当前积分：{{ item.user.points }}{% endif %}
+        </p>
+        <details>
+            <summary style="cursor:pointer; font-size:0.9rem; color:var(--text-secondary,#888);">查看申请自述</summary>
+            <p style="white-space:pre-wrap; margin-top:8px;">{{ ap.reason }}</p>
+        </details>
+    </div>
+    {% endif %}
+    {% endfor %}
+</div>
+{% endblock %}

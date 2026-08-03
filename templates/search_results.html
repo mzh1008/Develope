@@ -44,8 +44,8 @@ search_results.html — 条目搜索结果页
                 {% endif %}
                 {% if item.entry.category == 'single_char' %}
                 <div class="entry-phonology">
-                    <span class="phonology-item"><strong>上古音：</strong>纽={{ item.entry.old_niu }} 韵={{ item.entry.old_yun }}</span>
-                    <span class="phonology-item"><strong>中古音：</strong>摄={{ item.entry.mid_she }} 等={{ item.entry.mid_deng }} 呼={{ item.entry.mid_hu }} 调={{ item.entry.mid_diao }} 韵={{ item.entry.mid_yun }} 纽={{ item.entry.mid_niu }}</span>
+                    <span class="phonology-item"><strong>上古音：</strong>{{ item.entry.old_niu }}{{ item.entry.old_yun }}</span>
+                    <span class="phonology-item"><strong>中古音：</strong>{{ item.entry.mid_she }}{{ item.entry.mid_deng }}{{ item.entry.mid_hu }}{{ item.entry.mid_diao }}{{ item.entry.mid_yun }}{{ item.entry.mid_niu }}</span>
                 </div>
                 {% endif %}
             </div>

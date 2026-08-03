@@ -1,0 +1,191 @@
+<!--
+============================================================================
+_profile_form_js.html — 详细信息表单脚本（注册第二步 / 个人中心共用）
+============================================================================
+依赖变量：
+  pf     dict：当前用户详细信息（个人中心回显）；注册第二步传 None
+  strict bool：true=强制必填校验（注册流程）；false=宽松（个人中心补录）
+============================================================================
+-->
+<script>
+/* 当前用户详细信息（回显用）；注册第二步为 null */
+var PROFILE_PF = {% if pf %}{{ pf | tojson }}{% else %}null{% endif %};
+var PROFILE_STRICT = {{ 'true' if strict else 'false' }};
+var DIVISIONS = null;
+
+function loadDivisions(callback) {
+    if (DIVISIONS) { callback(); return; }
+    fetch('/static/js/china_divisions.json')
+        .then(r => r.json())
+        .then(data => { DIVISIONS = data; callback(); })
+        .catch(err => { console.error('行政区划数据加载失败：', err); callback(); });
+}
+
+/** 初始化一组省/市/区县三级下拉 */
+function initRegionSelects(provinceSel, citySel, countySel) {
+    provinceSel.innerHTML = '<option value="">省</option>';
+    Object.keys(DIVISIONS || {}).forEach(p => {
+        provinceSel.innerHTML += `<option value="${p}">${p}</option>`;
+    });
+    provinceSel.onchange = function () {
+        const cityMap = (DIVISIONS && DIVISIONS[provinceSel.value]) || {};
+        citySel.innerHTML = '<option value="">市</option>';
+        Object.keys(cityMap).forEach(c => {
+            citySel.innerHTML += `<option value="${c}">${c}</option>`;
+        });
+        countySel.innerHTML = '<option value="">区/县</option>';
+    };
+    citySel.onchange = function () {
+        const cityMap = (DIVISIONS && DIVISIONS[provinceSel.value]) || {};
+        const counties = cityMap[citySel.value] || [];
+        countySel.innerHTML = '<option value="">区/县</option>';
+        counties.forEach(c => {
+            countySel.innerHTML += `<option value="${c}">${c}</option>`;
+        });
+    };
+}
+
+function regionText(provinceSel, citySel, countySel) {
+    return [provinceSel.value, citySel.value, countySel.value].filter(Boolean).join(' ');
+}
+
+/** 多条目：居住地 / 能说语言（+ 号添加） */
+function addEntry(type) {
+    const list = document.getElementById(type + 'List');
+    const div = document.createElement('div');
+    div.className = 'entry-item';
+    div.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; align-items:center;';
+    div.innerHTML = `
+        <select class="form-input entry-province" style="flex:1; min-width:110px;"></select>
+        <select class="form-input entry-city" style="flex:1; min-width:100px;"></select>
+        <select class="form-input entry-county" style="flex:1; min-width:100px;"></select>
+        <input type="text" class="form-input entry-detail" style="flex:1; min-width:120px;"
+               placeholder="街道/镇或说明（选填）">
+        <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">删除</button>
+        <input type="hidden" class="entry-region-hidden" name="${type}_region">
+        <input type="hidden" class="entry-detail-hidden" name="${type}_detail">
+    `;
+    list.appendChild(div);
+    const p = div.querySelector('.entry-province');
+    const c = div.querySelector('.entry-city');
+    const co = div.querySelector('.entry-county');
+    initRegionSelects(p, c, co);
+    const sync = function () {
+        div.querySelector('.entry-region-hidden').value = regionText(p, c, co);
+        div.querySelector('.entry-detail-hidden').value =
+            div.querySelector('.entry-detail').value.trim();
+    };
+    [p, c, co, div.querySelector('.entry-detail')].forEach(el => el.addEventListener('change', sync));
+    return { row: div, p: p, c: c, co: co, detail: div.querySelector('.entry-detail'),
+             hidden: div.querySelector('.entry-region-hidden') };
+}
+
+/** 按"省 市 区县"文本回填一组三级下拉 */
+function fillRegionSelects(pSel, cSel, coSel, text) {
+    const parts = String(text || '').split(' ').filter(Boolean);
+    if (!parts.length || !DIVISIONS) return;
+    pSel.value = parts[0] || '';
+    if (pSel.onchange) pSel.onchange();
+    cSel.value = parts[1] || '';
+    if (cSel.onchange) cSel.onchange();
+    coSel.value = parts[2] || '';
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    // 1. 出生年月下拉
+    const now = new Date().getFullYear();
+    const yearSel = document.getElementById('birthYear');
+    for (let y = now; y >= 1940; y--) {
+        yearSel.innerHTML += `<option value="${y}">${y} 年</option>`;
+    }
+    const monthSel = document.getElementById('birthMonth');
+    for (let m = 1; m <= 12; m++) {
+        monthSel.innerHTML += `<option value="${m}">${m} 月</option>`;
+    }
+    const syncBirth = function () {
+        if (yearSel.value && monthSel.value) {
+            document.getElementById('birthMonthValue').value =
+                `${yearSel.value}-${String(monthSel.value).padStart(2, '0')}`;
+        }
+    };
+    [yearSel, monthSel].forEach(s => s.addEventListener('change', syncBirth));
+
+    // 2. 行政区划初始化 + 回显
+    loadDivisions(function () {
+        initRegionSelects(
+            document.querySelector('.region-province'),
+            document.querySelector('.region-city'),
+            document.querySelector('.region-county')
+        );
+        document.querySelectorAll('.region-province, .region-city, .region-county')
+            .forEach(sel => {
+                sel.addEventListener('change', function () {
+                    document.getElementById('nativePlaceValue').value = regionText(
+                        document.querySelector('.region-province'),
+                        document.querySelector('.region-city'),
+                        document.querySelector('.region-county')
+                    );
+                });
+            });
+
+        if (PROFILE_PF) {
+            // 回显出生年月
+            if (PROFILE_PF.birth_month) {
+                const bm = String(PROFILE_PF.birth_month).split('-');
+                if (bm.length === 2) { yearSel.value = bm[0]; monthSel.value = parseInt(bm[1], 10); }
+                syncBirth();
+            }
+            // 回显籍贯
+            if (PROFILE_PF.native_place) {
+                fillRegionSelects(
+                    document.querySelector('.region-province'),
+                    document.querySelector('.region-city'),
+                    document.querySelector('.region-county'),
+                    PROFILE_PF.native_place
+                );
+                document.getElementById('nativePlaceValue').value = PROFILE_PF.native_place;
+            }
+        }
+
+        // 默认给第一条居住地 / 语言条目（有回显数据则按回显逐条生成）
+        const livedItems = (PROFILE_PF && PROFILE_PF.lived_places) || [];
+        const langItems = (PROFILE_PF && PROFILE_PF.languages_spoken) || [];
+        if (livedItems.length) {
+            livedItems.forEach(it => {
+                const row = addEntry('lived');
+                fillRegionSelects(row.p, row.c, row.co, it.region);
+                row.detail.value = it.detail || '';
+                row.hidden.value = it.region || '';
+            });
+        } else {
+            addEntry('lived');
+        }
+        if (langItems.length) {
+            langItems.forEach(it => {
+                const row = addEntry('lang');
+                fillRegionSelects(row.p, row.c, row.co, it.region);
+                row.detail.value = it.detail || '';
+                row.hidden.value = it.region || '';
+            });
+        } else {
+            addEntry('lang');
+        }
+    });
+
+    // 3. 提交校验（strict=注册第二步强制；宽松=个人中心补录不强制）
+    const form = document.getElementById('profileForm');
+    form.addEventListener('submit', function (e) {
+        if (!PROFILE_STRICT) return;
+        if (!document.getElementById('birthMonthValue').value) {
+            e.preventDefault(); alert('请选择出生年月。'); return;
+        }
+        if (!document.getElementById('nativePlaceValue').value) {
+            e.preventDefault(); alert('请选择籍贯（省、市、区/县）。'); return;
+        }
+        const occ = form.querySelector('input[name="occupation"]').value.trim();
+        if (!occ) { e.preventDefault(); alert('请填写职业。'); return; }
+        const edu = form.querySelector('select[name="education"]').value;
+        if (!edu) { e.preventDefault(); alert('请选择受教育程度。'); return; }
+    });
+});
+</script>

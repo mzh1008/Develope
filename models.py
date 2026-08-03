@@ -31,6 +31,7 @@ models.py — 数据库模型定义
 # Flask-SQLAlchemy 是 Flask 框架的数据库扩展
 # 它把 Python 对象（类的实例）和数据库的记录（行）关联起来
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import validates
 
 # Flask-Login 中的 UserMixin 提供了用户登录所需的默认方法
 # 比如 is_authenticated（是否已登录）、is_active（账号是否激活）等
@@ -45,6 +46,24 @@ from datetime import datetime
 # db 是整个应用操作数据库的"入口"，所有增删改查都通过它
 # 在 app.py 中会调用 db.init_app(app) 来把它和 Flask 绑定
 db = SQLAlchemy()
+
+
+def strip_tone(py):
+    """
+    把带声调的拼音转成无调拼音：wǒ -> wo、lǜ -> lü。
+
+    用于维护 entry.pinyin_no_tone 冗余列（按拼音检索的快速匹配）。
+    """
+    tone_map = {
+        "ā": "a", "á": "a", "ǎ": "a", "à": "a",
+        "ē": "e", "é": "e", "ě": "e", "è": "e",
+        "ī": "i", "í": "i", "ǐ": "i", "ì": "i",
+        "ō": "o", "ó": "o", "ǒ": "o", "ò": "o",
+        "ū": "u", "ú": "u", "ǔ": "u", "ù": "u",
+        "ǖ": "ü", "ǘ": "ü", "ǚ": "ü", "ǜ": "ü",
+        "ń": "n", "ň": "n", "ḿ": "m",
+    }
+    return "".join(tone_map.get(ch, ch) for ch in (py or ""))
 
 
 # ============================================================================
@@ -102,11 +121,39 @@ class User(UserMixin, db.Model):
         db.String(256), nullable=False, comment="密码哈希值（非明文）"
     )
 
-    # phone：手机号码，可选
-    # 如果用户选择用手机号注册，这里就存手机号
+    # phone：手机号码
     phone = db.Column(db.String(11), default="", comment="手机号码")
 
-    # is_reviewer：是否为审核员
+    # 邮箱：与手机号"必填其一"（信息验证用）
+    email = db.Column(db.String(128), default="", comment="邮箱")
+
+    # 姓名（选填，信息验证用）
+    real_name = db.Column(db.String(64), default="", comment="姓名（选填）")
+
+    # ------------------------------------------------------------------
+    # 详细信息（注册第二步 /register/profile 填写）
+    # ------------------------------------------------------------------
+    # 出生年月（如 2000-01）
+    birth_month = db.Column(db.String(16), default="", comment="出生年月（如2000-01）")
+    # 籍贯：下拉区县 + 自填街道/镇
+    native_place = db.Column(db.String(128), default="", comment="籍贯（省市区县）")
+    native_place_detail = db.Column(db.String(128), default="", comment="籍贯街道/镇（选填）")
+    # 职业（自填）
+    occupation = db.Column(db.String(128), default="", comment="职业")
+    # 受教育程度（下拉六档）
+    education = db.Column(db.String(32), default="", comment="受教育程度")
+    # 幼年语言环境（选填）
+    childhood_language = db.Column(db.String(255), default="", comment="幼年语言环境（选填）")
+    # 小时候和谁一起长大（选填）
+    childhood_caregiver = db.Column(db.String(128), default="", comment="小时候和谁一起长大（选填）")
+    # 居住过3年以上的地方（选填，JSON 数组 [{region, detail}]）
+    lived_places = db.Column(db.Text, default="", comment="居住过3年以上地点（JSON）")
+    # 能说的语言（选填，JSON 数组 [{region, detail}]）
+    languages_spoken = db.Column(db.Text, default="", comment="能说的语言（JSON）")
+    # 详细信息是否已填写（注册第二步完成 = True）
+    profile_completed = db.Column(db.Boolean, default=False, comment="详细信息是否已填写")
+
+    # is_reviewer：是否为审核员/语料贡献人
     # Boolean 类型，默认 False（普通用户）
     # 审核员可以看到审核后台，审核用户提交的方言数据
     is_reviewer = db.Column(db.Boolean, default=False, comment="是否拥有审核权限")
@@ -166,6 +213,11 @@ class Entry(db.Model):
 
     __tablename__ = "entry"
 
+    # (word, pinyin) 唯一：多音字保留多个拼音，每个拼音一条记录
+    __table_args__ = (
+        db.UniqueConstraint("word", "pinyin", name="uq_entry_word_pinyin"),
+    )
+
     id = db.Column(db.Integer, primary_key=True, comment="词条唯一编号")
     word = db.Column(
         db.String(512), nullable=False, comment="词条内容（单字/短语/句子/篇名）"
@@ -196,9 +248,17 @@ class Entry(db.Model):
 
     # 拼音 -> 完整拼音 + 拆分（声母、韵母、声调）
     pinyin = db.Column(db.String(128), default="", comment="完整拼音（如 wǒ）")
+    # 冗余列：去声调后的拼音（如 wǒ -> wo），供"按拼音检索"快速匹配，加索引
+    pinyin_no_tone = db.Column(db.String(128), default="", comment="去声调拼音（如 wǒ->wo）")
     shengmu = db.Column(db.String(32), default="", comment="声母")
     yunmu = db.Column(db.String(32), default="", comment="韵母")
     shengdiao = db.Column(db.String(8), default="", comment="声调")
+
+    # 维护 pinyin_no_tone：每次给 pinyin 赋值时自动同步（ORM 所有写点生效）
+    @validates("pinyin")
+    def _sync_pinyin_no_tone(self, key, value):
+        self.pinyin_no_tone = strip_tone(value or "")
+        return value
 
     contributor_id = db.Column(
         db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
@@ -438,6 +498,83 @@ class ModifyRequest(db.Model):
 
     def __repr__(self):
         return f"<ModifyRequest entry={self.entry_id} -> {self.word} ({self.status})>"
+
+
+# ============================================================================
+# 第四个库：语料贡献者申请（ContributorApply / ContributorVote · dialect_contributor.db）
+# ============================================================================
+class ContributorApply(db.Model):
+    """
+    语料贡献者申请模型 — 普通用户申请成为语料贡献人（is_reviewer 0→1）。
+
+    流程：
+      1. 普通用户在首页点击"我要成为语料贡献人！"，填写申请原因/个人自述（≥100字）
+      2. 申请记入本库（pending），申请人的全部信息（积分、贡献统计、详细信息等）
+         发送给所有语料贡献者投票
+      3. 语料贡献者投票（同意/拒绝），同意票 ≥ 当前贡献者总数的一半 → approved，
+         申请人 is_reviewer 置为 1；全部投完仍未过半 → rejected
+
+    存放于独立数据库文件 dialect_contributor.db（__bind_key__="contributor"）。
+    """
+    __bind_key__ = "contributor"
+    __tablename__ = "contributor_apply"
+
+    id = db.Column(db.Integer, primary_key=True, comment="申请编号")
+    applicant_id = db.Column(db.Integer, comment="申请人 id（对应展示库 user 表）")
+    reason = db.Column(db.Text, nullable=False, comment="申请原因/个人自述（≥100字）")
+    status = db.Column(
+        db.String(20), default="pending",
+        comment="审核状态：pending/approved/rejected"
+    )
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, comment="申请时间")
+
+    # 关联投票记录（同库）
+    votes = db.relationship(
+        "ContributorVote", backref="apply",
+        lazy="dynamic", cascade="all, delete-orphan"
+    )
+
+    @property
+    def approve_count(self):
+        """同意票数"""
+        return self.votes.filter_by(vote="approve").count()
+
+    @property
+    def reject_count(self):
+        """拒绝票数"""
+        return self.votes.filter_by(vote="reject").count()
+
+    @property
+    def vote_count(self):
+        """已投票数"""
+        return self.votes.count()
+
+    def __repr__(self):
+        return f"<ContributorApply user={self.applicant_id} ({self.status})>"
+
+
+class ContributorVote(db.Model):
+    """
+    贡献者投票记录 — 每个语料贡献人对某条申请投一次票。
+
+    唯一约束 (apply_id, voter_id)：同一人不能重复投票。
+    """
+    __bind_key__ = "contributor"
+    __tablename__ = "contributor_vote"
+    __table_args__ = (
+        db.UniqueConstraint("apply_id", "voter_id", name="uq_apply_voter"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True, comment="投票编号")
+    apply_id = db.Column(
+        db.Integer, db.ForeignKey("contributor_apply.id"), comment="对应申请 id"
+    )
+    voter_id = db.Column(db.Integer, comment="投票者 id（语料贡献人）")
+    vote = db.Column(db.String(10), comment="approve=同意 / reject=拒绝")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, comment="投票时间")
+
+    def __repr__(self):
+        return f"<ContributorVote apply={self.apply_id} voter={self.voter_id} {self.vote}>"
 
 
 # ============================================================================

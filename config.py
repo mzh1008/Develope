@@ -83,6 +83,8 @@ class Config:
     SQLALCHEMY_BINDS = {
         "apply": "sqlite:///" + os.path.join(BASEDIR, "dialect_apply.db"),
         "modify": "sqlite:///" + os.path.join(BASEDIR, "dialect_modify.db"),
+        # 第四个库：语料贡献者申请（含投票记录）
+        "contributor": "sqlite:///" + os.path.join(BASEDIR, "dialect_contributor.db"),
     }
 
     # 关闭 SQLAlchemy 的"修改追踪"功能，省内存

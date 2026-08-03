@@ -17,9 +17,15 @@ search.html — 搜索主页面
            class="search-tab {% if search_mode == 'entry' %}active{% endif %}">
             按词条搜索
         </a>
+        {% if current_user.is_reviewer %}
         <a href="{{ url_for('search', mode='ipa') }}"
            class="search-tab {% if search_mode == 'ipa' %}active{% endif %}">
             按国际音标搜索
+        </a>
+        {% endif %}
+        <a href="{{ url_for('search', mode='pinyin') }}"
+           class="search-tab {% if search_mode == 'pinyin' %}active{% endif %}">
+            按拼音搜索
         </a>
     </div>
 
@@ -70,9 +76,9 @@ search.html — 搜索主页面
         </form>
     </div>
 
-    {% else %}
+    {% elif search_mode == 'ipa' and current_user.is_reviewer %}
     <!-- ================================================================
-    模式二：国际音标搜索
+    模式二：国际音标搜索（仅语料贡献人可见）
     用于研究同音字：输入一个国际音标，找出所有读这个音的字
     ================================================================ -->
     <div class="search-panel">
@@ -137,6 +143,51 @@ search.html — 搜索主页面
             <button type="submit" class="btn btn-primary btn-block">搜索同音字</button>
         </form>
     </div>
+
+    {% else %}
+    <!-- ================================================================
+    模式三：按拼音检索
+    输入声母 + 韵母，展示该声韵组合四个声调的所有字（按声调排列）
+    ================================================================ -->
+    <div class="search-panel">
+        <form action="{{ url_for('search_pinyin') }}" method="GET" class="search-form">
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;">
+                    <label for="shengmu" class="form-label">声母 *</label>
+                    <input type="text" id="shengmu" name="shengmu" class="form-input"
+                           placeholder="如：w、t" required>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label for="yunmu" class="form-label">韵母 *
+                        <button type="button" class="btn btn-outline btn-sm"
+                                style="padding:1px 8px; font-size:0.8em; margin-left:6px;"
+                                onclick="toggleUmlautPanel()">ü 韵母</button>
+                    </label>
+                    <input type="text" id="yunmu" name="yunmu" class="form-input"
+                           placeholder="如：o、ian、üe（ü 可用 v 代替）" required>
+                    <!-- 带 ü 的特殊韵母快捷面板 -->
+                    <div id="umlautPanel" style="display:none; margin-top:6px;">
+                        {% for uy in ['ü','üe','üan','ün','üi','uan','uang','ian','iong','iang'] %}
+                        <button type="button" class="btn btn-sm btn-outline" style="margin:2px;"
+                                onclick="document.getElementById('yunmu').value='{{ uy }}'">{{ uy }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <p class="form-hint">
+                提示：① 三拼音节的介母已并入韵母，如"天 tiān"填 声母 t + 韵母 ian；
+                ② ü 打不出来可用 v 代替（如"女"填 声母 n + 韵母 v 或点上方"ü 韵母"快捷按钮）；
+                ③ 例：声母 w + 韵母 o → wō / wó / wǒ / wò 四个声调的字。
+            </p>
+            <button type="submit" class="btn btn-primary btn-block">按拼音检索</button>
+        </form>
+    </div>
+    <script>
+    function toggleUmlautPanel() {
+        const panel = document.getElementById('umlautPanel');
+        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    }
+    </script>
     {% endif %}
 </div>
 {% endblock %}

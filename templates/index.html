@@ -60,6 +60,34 @@ index.html — 主页面（登录后看到的首页）
             <h2>审核后台</h2>
             <p>审核用户提交的方言数据，管理语料库质量</p>
         </a>
+
+        <!-- 审核语料贡献人申请（仅语料贡献人可见，带待投票数） -->
+        <a href="{{ url_for('contributor_review') }}" class="action-card action-card-review">
+            <div class="action-icon">&#128101;</div>
+            <h2>审核语料贡献人申请
+                {% if pending_apply_count %}
+                <span class="badge-danger" style="background:#c62828; color:#fff; border-radius:10px;
+                       padding:1px 8px; font-size:0.8em; margin-left:4px;">{{ pending_apply_count }}</span>
+                {% endif %}
+            </h2>
+            <p>对申请成为语料贡献人的用户进行投票（同意达半数通过）</p>
+        </a>
+        {% else %}
+        <!-- 我要成为语料贡献人（普通用户可见） -->
+        {% if contributor_status == 'pending' %}
+        <a href="javascript:void(0)" class="action-card" style="opacity:0.7;"
+           onclick="alert('您的申请正在等待语料贡献人投票，请耐心等待。')">
+            <div class="action-icon">&#128172;</div>
+            <h2>成为语料贡献人（审核中）</h2>
+            <p>您的申请已提交，等待语料贡献人投票（同意达半数通过）</p>
+        </a>
+        {% else %}
+        <a href="{{ url_for('contributor_apply') }}" class="action-card action-card-review">
+            <div class="action-icon">&#128172;</div>
+            <h2>我要成为语料贡献人！</h2>
+            <p>{% if contributor_status == 'rejected' %}上次申请未通过，可重新申请{% else %}填写申请自述，经语料贡献人投票通过后获得高级权限{% endif %}</p>
+        </a>
+        {% endif %}
         {% endif %}
     </div>
 

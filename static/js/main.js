@@ -92,7 +92,10 @@ let recordingTimer = null;  // 录音计时器
  * 3. 监听 dataavailable 事件，收集音频数据
  * 4. 监听 stop 事件，把音频片段合并为完整的文件
  */
-async function startRecording() {
+async function startRecording(container) {
+    // container：录音区所在元素（多音字页面有多个录音区时，各自独立）。
+    // 找不到时回退到全局 document（兼容单录音区页面）。
+    const root = container || document;
     try {
         // getUserMedia 是浏览器提供的 API，用于请求麦克风/摄像头权限
         // await 关键字：等待 Promise 完成（类似于在餐厅点餐后等餐）
@@ -132,8 +135,8 @@ async function startRecording() {
             const dataTransfer = new DataTransfer();
             dataTransfer.items.add(file);
 
-            // 找到页面上的文件上传输入框，把录音文件放进去
-            const fileInput = document.querySelector('input[type="file"][name="audio_file"]');
+            // 找到录音区所在表单里的文件上传输入框，把录音文件放进去
+            const fileInput = root.querySelector('input[type="file"][name="audio_file"]');
             if (fileInput) {
                 fileInput.files = dataTransfer.files;
             }
@@ -143,7 +146,7 @@ async function startRecording() {
         mediaRecorder.start(1000);
 
         // 更新 UI：录音按钮变红
-        const recBtn = document.getElementById('recordBtn');
+        const recBtn = root.querySelector('.record-btn') || document.getElementById('recordBtn');
         if (recBtn) {
             recBtn.textContent = '停止录音';
             recBtn.classList.add('recording');
@@ -153,7 +156,7 @@ async function startRecording() {
         let seconds = 0;
         recordingTimer = setInterval(function () {
             seconds++;
-            const timerDisplay = document.getElementById('recordTimer');
+            const timerDisplay = root.querySelector('.record-timer') || document.getElementById('recordTimer');
             if (timerDisplay) {
                 const mins = Math.floor(seconds / 60);
                 const secs = seconds % 60;
@@ -172,7 +175,9 @@ async function startRecording() {
 /**
  * 停止录音
  */
-function stopRecording() {
+function stopRecording(container) {
+    const root = container || document;
+
     if (mediaRecorder && mediaRecorder.state === 'recording') {
         mediaRecorder.stop();
 
@@ -189,7 +194,7 @@ function stopRecording() {
     }
 
     // 恢复按钮状态
-    const recBtn = document.getElementById('recordBtn');
+    const recBtn = root.querySelector('.record-btn') || document.getElementById('recordBtn');
     if (recBtn) {
         recBtn.textContent = '开始录音';
         recBtn.classList.remove('recording');
@@ -198,12 +203,19 @@ function stopRecording() {
 
 /**
  * 切换录音状态（开始/停止）
- * 绑定到录音按钮的 onclick 事件
+ * 绑定到录音按钮的 onclick 事件；通过 event 找到所在录音区，
+ * 支持同一页面多个录音区（多音字场景）互不干扰。
  */
-function toggleRecording() {
+function toggleRecording(event) {
+    // 找到被点击按钮所在的录音面板（多音字页面每个字一个面板）
+    let container = null;
+    if (event && event.currentTarget) {
+        container = event.currentTarget.closest('.search-panel') ||
+                     event.currentTarget.closest('form');
+    }
     if (mediaRecorder && mediaRecorder.state === 'recording') {
-        stopRecording();
+        stopRecording(container);
     } else {
-        startRecording();
+        startRecording(container);
     }
 }

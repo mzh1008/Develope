@@ -2,6 +2,10 @@
 ============================================================================
 profile.html — 个人信息页面
 ============================================================================
+1. 基本信息（昵称/账号/电话/密码修改）
+2. 详细信息补录/修改（与注册第二步同格式，复用共用片段）
+3. 贡献统计
+============================================================================
 -->
 {% extends "base.html" %}
 {% block title %}个人中心 - 方言调查软件{% endblock %}
@@ -48,6 +52,23 @@ profile.html — 个人信息页面
         </form>
     </div>
 
+    <!-- 详细信息（补录/修改，与注册第二步同格式） -->
+    <div class="profile-card">
+        <h2>详细信息
+            {% if current_user.profile_completed %}
+            <span class="form-hint" style="font-weight:normal;">（已填写，可修改）</span>
+            {% else %}
+            <span class="form-hint" style="font-weight:normal;color:#c62828;">（尚未填写，建议补录）</span>
+            {% endif %}
+        </h2>
+        <div style="max-width:720px;">
+            {% set form_action = url_for('profile') %}
+            {% set form_type = 'detail' %}
+            {% set submit_text = '保存详细信息' %}
+            {% include "_profile_form_fields.html" with context %}
+        </div>
+    </div>
+
     <!-- 贡献统计 -->
     <div class="profile-card">
         <h2>我的贡献</h2>
@@ -77,4 +98,9 @@ profile.html — 个人信息页面
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% set strict = false %}
+{% include "_profile_form_js.html" with context %}
 {% endblock %}

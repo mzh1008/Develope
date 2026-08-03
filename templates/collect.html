@@ -76,36 +76,76 @@ function renderRecords(entryId, container) {
         });
 }
 
-/** 提交方言录音（POST /api/records） */
+/** 提交方言录音（POST /api/records）；多音字页面按 entryId 定位自己的表单 */
 function submitRecord(entryId) {
-    const region = document.getElementById('recRegion').value.trim();
+    const region = document.getElementById('recRegion' + entryId).value.trim();
     if (!region) { alert('请填写方言区/方言点名称。'); return; }
     const formData = new FormData();
     formData.append('entry_id', entryId);
     formData.append('dialect_region', region);
-    formData.append('ipa', document.getElementById('recIpa').value.trim());
-    const fileInput = document.getElementById('recAudio');
+    formData.append('ipa', document.getElementById('recIpa' + entryId).value.trim());
+    const fileInput = document.getElementById('recAudio' + entryId);
     if (fileInput && fileInput.files.length) {
         formData.append('audio_file', fileInput.files[0]);
     }
     fetch('/api/records', { method: 'POST', body: formData })
         .then(r => r.json())
         .then(data => {
-            const msg = document.getElementById('recMsg');
+            const msg = document.getElementById('recMsg' + entryId);
             msg.style.display = 'block';
             msg.className = 'flash-message flash-' + (data.success ? 'success' : 'danger');
             msg.textContent = data.message || (data.success ? '保存成功' : '保存失败');
             if (data.success) {
-                document.getElementById('recRegion').value = '';
-                document.getElementById('recIpa').value = '';
+                document.getElementById('recRegion' + entryId).value = '';
+                document.getElementById('recIpa' + entryId).value = '';
                 fileInput.value = '';
-                renderRecords(entryId, document.getElementById('recList'));
+                renderRecords(entryId, document.getElementById('recList' + entryId));
             }
         })
         .catch(err => alert('提交失败：' + err.message));
 }
 
-/** 搜索：不存在 → 跳添加页；存在 → 显示录音区 + 修改按钮 */
+/** 渲染单个词条面板：信息 + 录音区 + 修改按钮（多音字每个拼音一个面板） */
+function entryPanelHtml(e) {
+    return `
+    <div class="search-panel">
+        <h2>${e.word} <span class="entry-category-tag">${categoryLabel(e.category)}</span>
+            <span class="ipa-text" style="margin-left:6px;">拼音 ${e.pinyin || '-'}</span></h2>
+        <p class="form-hint">声母/韵母/声调：${e.shengmu || '-'}/${e.yunmu || '-'}/${e.shengdiao || '-'}
+            ｜ 上古音：${(e.old_niu || '')}${(e.old_yun || '')}</p>
+        <div id="recList${e.id}"></div>
+
+        <h3 style="margin:12px 0 6px;">选择方言并录音 / 上传音频</h3>
+        <div id="recMsg${e.id}" style="display:none; margin-bottom:8px;"></div>
+        <form onsubmit="event.preventDefault(); submitRecord(${e.id});">
+            <div class="form-group">
+                <label class="form-label">方言区 / 方言点 *</label>
+                <input type="text" id="recRegion${e.id}" class="form-input" required placeholder="如：北京官话、粤语-广州话">
+            </div>
+            <div class="form-group">
+                <label class="form-label">国际音标（IPA，可选）</label>
+                <input type="text" id="recIpa${e.id}" class="form-input" placeholder="如：i⁵⁵（语音识别结果后期自动回填）">
+            </div>
+            <div class="form-group">
+                <label class="form-label">录音或上传音频</label>
+                <input type="file" id="recAudio${e.id}" name="audio_file" class="form-input" accept="audio/*" capture>
+                <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="btn btn-outline btn-sm record-btn"
+                            onclick="toggleRecording(event)">开始录音</button>
+                    <span class="record-timer" style="display:none; font-family:monospace;">00:00</span>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-success btn-block">保存方言读音</button>
+        </form>
+
+        <div style="margin-top:16px; text-align:center;">
+            <p class="form-hint">发现数据有误？</p>
+            <a href="/collect/modify/${e.id}" class="btn btn-outline">数据有问题 / 我要修改</a>
+        </div>
+    </div>`;
+}
+
+/** 搜索：不存在 → 跳添加页；存在 → 每个拼音条目一个录音面板 */
 function searchEntries() {
     const keyword = document.getElementById('collectKeyword').value.trim();
     const category = currentCategory();
@@ -119,11 +159,10 @@ function searchEntries() {
         .then(r => r.json())
         .then(data => {
             // 不存在 → 直接跳转到添加申请页
-            if (!data.exists) {
+            if (!data.exists || !data.entries || !data.entries.length) {
                 window.location.href = `/collect/add?word=${encodeURIComponent(keyword)}`;
                 return;
             }
-            const e = data.entry;
             let html = '';
 
             // 相近词条提示
@@ -131,51 +170,19 @@ function searchEntries() {
                 let list = '<div class="search-panel"><h2>相近词条</h2><p class="form-hint">以下词条包含您输入的内容：</p><ul class="entry-result-list">';
                 data.matches.forEach(m => {
                     list += `<li class="entry-result-item"><span class="entry-word">${m.word}</span>
+                        <span class="ipa-text">${m.pinyin || ''}</span>
                         <span class="entry-category-tag">${categoryLabel(m.category)}</span></li>`;
                 });
                 list += '</ul></div>';
                 html += list;
             }
 
-            // 词条信息 + 录音区 + 修改按钮
-            html += `
-            <div class="search-panel">
-                <h2>${e.word} <span class="entry-category-tag">${categoryLabel(e.category)}</span></h2>
-                <p class="form-hint">当前拼音：${e.pinyin || '-'}
-                    ｜ 声母/韵母/声调：${e.shengmu || '-'}/${e.yunmu || '-'}/${e.shengdiao || '-'}
-                    ｜ 上古音：纽=${e.old_niu || '-'} 韵=${e.old_yun || '-'}</p>
-                <div id="recList"></div>
-
-                <h3 style="margin:12px 0 6px;">选择方言并录音 / 上传音频</h3>
-                <div id="recMsg" style="display:none; margin-bottom:8px;"></div>
-                <form onsubmit="event.preventDefault(); submitRecord(${e.id});">
-                    <div class="form-group">
-                        <label class="form-label">方言区 / 方言点 *</label>
-                        <input type="text" id="recRegion" class="form-input" required placeholder="如：北京官话、粤语-广州话">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">国际音标（IPA，可选）</label>
-                        <input type="text" id="recIpa" class="form-input" placeholder="如：i⁵⁵（语音识别结果后期自动回填）">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">录音或上传音频</label>
-                        <input type="file" id="recAudio" name="audio_file" class="form-input" accept="audio/*" capture>
-                        <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
-                            <button type="button" id="recordBtn" class="btn btn-outline btn-sm"
-                                    onclick="toggleRecording()">开始录音</button>
-                            <span id="recordTimer" style="display:none; font-family:monospace;">00:00</span>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-success btn-block">保存方言读音</button>
-                </form>
-
-                <div style="margin-top:16px; text-align:center;">
-                    <p class="form-hint">发现数据有误？</p>
-                    <a href="/collect/modify/${e.id}" class="btn btn-outline">数据有问题 / 我要修改</a>
-                </div>
-            </div>`;
+            // 多音字：每个拼音条目渲染一个面板
+            data.entries.forEach(e => { html += entryPanelHtml(e); });
             resultDiv.innerHTML = html;
-            renderRecords(e.id, document.getElementById('recList'));
+            data.entries.forEach(e => {
+                renderRecords(e.id, document.getElementById('recList' + e.id));
+            });
         })
         .catch(err => {
             resultDiv.innerHTML = '<p class="form-hint" style="color:red;">搜索失败，请重试。</p>';

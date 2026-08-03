@@ -44,8 +44,8 @@ review_modify.html — 修改申请审核列表
                 <span class="phonology-item"><strong>声母：</strong>{{ req.shengmu or '-' }}</span>
                 <span class="phonology-item"><strong>韵母：</strong>{{ req.yunmu or '-' }}</span>
                 <span class="phonology-item"><strong>声调：</strong>{{ req.shengdiao or '-' }}</span>
-                <span class="phonology-item"><strong>上古音：</strong>纽={{ req.old_niu or '-' }} 韵={{ req.old_yun or '-' }}</span>
-                <span class="phonology-item"><strong>中古音：</strong>摄={{ req.mid_she or '-' }} 等={{ req.mid_deng or '-' }} 呼={{ req.mid_hu or '-' }} 调={{ req.mid_diao or '-' }} 韵={{ req.mid_yun or '-' }} 纽={{ req.mid_niu or '-' }}</span>
+                <span class="phonology-item"><strong>上古音：</strong>{{ req.old_niu or '' }}{{ req.old_yun or '' }}</span>
+                <span class="phonology-item"><strong>中古音：</strong>{{ req.mid_she or '' }}{{ req.mid_deng or '' }}{{ req.mid_hu or '' }}{{ req.mid_diao or '' }}{{ req.mid_yun or '' }}{{ req.mid_niu or '' }}</span>
                 <span class="phonology-item"><strong>反切：</strong>{{ req.fanqie_shang or '-' }}{{ req.fanqie_xia or '-' }}</span>
             </div>
 

@@ -1,0 +1,58 @@
+<!--
+============================================================================
+contributor_apply.html — 语料贡献者申请页
+============================================================================
+普通用户在此填写申请原因/个人自述（不少于 100 字），
+提交后发送给所有语料贡献人投票（同意达半数通过）。
+-->
+{% extends "base.html" %}
+{% block title %}申请成为语料贡献人 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container" style="max-width:680px;">
+    <h1 class="page-title">我要成为语料贡献人</h1>
+    <p class="page-desc">
+        语料贡献人可参与数据审核、进行国际音标检索等高级功能。
+        请填写申请原因/个人自述（<strong>不少于 100 字</strong>），
+        提交后将发送给所有语料贡献人投票，<strong>同意票达到贡献人总数一半及以上</strong>即通过。
+    </p>
+
+    <div class="search-panel">
+        <form method="POST" action="{{ url_for('contributor_apply') }}" class="search-form"
+              onsubmit="return checkReason();">
+            <div class="form-group">
+                <label class="form-label">申请原因 / 个人自述 <span style="color:#c62828;">*</span>
+                    <span id="charCount" class="form-hint" style="font-weight:normal; margin-left:8px;">
+                        （当前 0 字 / 不少于 100 字）
+                    </span>
+                </label>
+                <textarea id="reason" name="reason" class="form-input"
+                          style="min-height:160px; resize:vertical;"
+                          placeholder="请介绍自己：为什么想成为语料贡献人、对方言调查的了解、能做出的贡献等（不少于 100 字）">{{ reason }}</textarea>
+            </div>
+            <p class="form-hint">提示：提交后您的昵称、积分、贡献统计、详细信息等将展示给所有语料贡献人参考。</p>
+            <button type="submit" class="btn btn-success btn-block">确认提交申请</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const ta = document.getElementById('reason');
+    const count = document.getElementById('charCount');
+    ta.addEventListener('input', function () {
+        count.textContent = '（当前 ' + ta.value.trim().length + ' 字 / 不少于 100 字）';
+    });
+});
+function checkReason() {
+    const len = document.getElementById('reason').value.trim().length;
+    if (len < 100) {
+        alert('申请原因/个人自述不能少于 100 字（当前 ' + len + ' 字）。');
+        return false;
+    }
+    return true;
+}
+</script>
+{% endblock %}

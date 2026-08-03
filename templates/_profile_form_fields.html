@@ -1,0 +1,101 @@
+<!--
+============================================================================
+_profile_form_fields.html — 详细信息表单（注册第二步 / 个人中心共用）
+============================================================================
+变量约定：
+  pf           dict：birth_month/native_place/native_place_detail/occupation/
+                     education/childhood_language/childhood_caregiver/
+                     lived_places(list)/languages_spoken(list)，缺省为空
+  form_action  提交地址（url_for 字符串）
+  form_type    隐藏字段值（区分表单来源；不传则不输出）
+  submit_text  提交按钮文字
+  带 <span style="color:#c62828;">*</span> 为必填，其余选填。
+============================================================================
+-->
+<form method="POST" action="{{ form_action }}" id="profileForm" class="search-form">
+    {% if form_type %}<input type="hidden" name="form_type" value="{{ form_type }}">{% endif %}
+
+    <!-- ================= 出生年月（必填） ================= -->
+    <div class="form-group">
+        <label class="form-label">出生年月 <span style="color:#c62828;">*</span></label>
+        <div class="form-row" style="display:flex; gap:8px;">
+            <select id="birthYear" class="form-input" style="flex:1;"></select>
+            <select id="birthMonth" class="form-input" style="flex:1;"></select>
+            <input type="hidden" name="birth_month" id="birthMonthValue"
+                   value="{{ pf.birth_month if pf else '' }}">
+        </div>
+    </div>
+
+    <!-- ================= 籍贯（必填） ================= -->
+    <div class="form-group">
+        <label class="form-label">籍贯 <span style="color:#c62828;">*</span>
+            <span class="form-hint" style="font-weight:normal;">（下拉精确到区/县，街道/镇可自行填写）</span>
+        </label>
+        <div class="form-row" style="display:flex; gap:8px;">
+            <select class="form-input region-province" style="flex:1;"></select>
+            <select class="form-input region-city" style="flex:1;"></select>
+            <select class="form-input region-county" style="flex:1;"></select>
+        </div>
+        <input type="text" class="form-input" style="margin-top:8px;"
+               id="nativePlaceDetail" name="native_place_detail"
+               placeholder="街道 / 镇（选填）"
+               value="{{ pf.native_place_detail if pf else '' }}">
+        <input type="hidden" name="native_place" id="nativePlaceValue"
+               value="{{ pf.native_place if pf else '' }}">
+    </div>
+
+    <!-- ================= 职业（必填） ================= -->
+    <div class="form-group">
+        <label class="form-label">职业 <span style="color:#c62828;">*</span></label>
+        <input type="text" name="occupation" class="form-input"
+               placeholder="如：学生、教师、工程师…"
+               value="{{ pf.occupation if pf else '' }}">
+    </div>
+
+    <!-- ================= 受教育程度（必填） ================= -->
+    <div class="form-group">
+        <label class="form-label">受教育程度 <span style="color:#c62828;">*</span></label>
+        <select name="education" class="form-input">
+            <option value="">请选择</option>
+            {% for level in ['小学及以下','初中','高中','大学专科','大学本科','研究生'] %}
+            <option {% if pf and pf.education == level %}selected{% endif %}>{{ level }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <hr style="margin:18px 0; border:none; border-top:1px solid var(--border,#e5e5e5);">
+
+    <!-- ================= 语言背景（以下均选填） ================= -->
+    <div class="form-group">
+        <label class="form-label">幼年语言环境（选填）</label>
+        <input type="text" name="childhood_language" class="form-input"
+               placeholder="如：家中长辈说武汉话、普通话…"
+               value="{{ pf.childhood_language if pf else '' }}">
+    </div>
+
+    <div class="form-group">
+        <label class="form-label">小时候和谁一起长大（选填）</label>
+        <input type="text" name="childhood_caregiver" class="form-input"
+               placeholder="如：爷爷奶奶、父母…"
+               value="{{ pf.childhood_caregiver if pf else '' }}">
+    </div>
+
+    <!-- ================= 居住过 3 年以上地点（选填，多条） ================= -->
+    <div class="form-group">
+        <label class="form-label">在哪些地方居住过长达 3 年以上（选填）</label>
+        <div id="livedList"></div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="addEntry('lived')">+ 增加一条</button>
+    </div>
+
+    <!-- ================= 能说的语言（选填，多条） ================= -->
+    <div class="form-group">
+        <label class="form-label">能说哪些地方的语言（选填）</label>
+        <div id="langList"></div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="addEntry('lang')">+ 增加一条</button>
+    </div>
+
+    <!-- ================= 提交 ================= -->
+    <div style="margin-top:26px;">
+        <button type="submit" class="btn btn-success btn-block btn-lg">{{ submit_text }}</button>
+    </div>
+</form>

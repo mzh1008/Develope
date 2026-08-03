@@ -1,0 +1,53 @@
+<!--
+============================================================================
+search_pinyin_results.html — 按拼音检索结果页
+============================================================================
+输入声母 + 韵母后，展示该声韵组合所有字，按声调分组排列：
+  一声(55) / 二声(35) / 三声(214) / 四声(51)，其余调值排最后。
+每个字可点击进入详情页。
+-->
+{% extends "base.html" %}
+{% block title %}拼音检索结果 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">按拼音检索结果</h1>
+    <p class="form-hint">
+        声母 <strong>"{{ shengmu }}"</strong> + 韵母 <strong>"{{ yunmu }}"</strong>
+        ，共 <strong>{{ total }}</strong> 个字
+    </p>
+
+    {% if total == 0 %}
+    <div class="empty-state">
+        <p>没有找到声母「{{ shengmu }}」+ 韵母「{{ yunmu }}」组合的字。</p>
+        <a href="{{ url_for('search', mode='pinyin') }}" class="btn btn-primary">重新检索</a>
+    </div>
+    {% else %}
+
+    {% for tone, group in groups.items() %}
+    <div class="search-panel">
+        <h2>
+            {{ tone_labels.get(tone, '其他') }}
+            <span class="form-hint" style="font-weight:normal;">（调值 {{ tone }}）</span>
+            <span class="entry-category-tag" style="float:right;">
+                {{ group|length }} 字
+            </span>
+        </h2>
+        <div class="pinyin-char-list" style="display:flex; flex-wrap:wrap; gap:6px;">
+            {% for e in group %}
+            <a href="{{ url_for('entry_detail', entry_id=e.id) }}" class="pinyin-char"
+               style="display:inline-block; padding:6px 12px; border:1px solid var(--border,#e5e5e5);
+                      border-radius:6px; text-decoration:none; color:inherit;">
+                <strong>{{ e.word }}</strong>
+                <span class="ipa-text" style="color:var(--text-secondary,#888); font-size:0.85em;">
+                    {{ e.pinyin }}
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+
+    {% endif %}
+</div>
+{% endblock %}

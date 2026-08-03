@@ -75,6 +75,8 @@ from config import Config            # 配置类
 from models import (
     db, User, Entry, DialectRecord,  # 展示库模型（dialect.db）
     AddRequest, ModifyRequest,       # 申请库模型（dialect_apply.db / dialect_modify.db）
+    ContributorApply, ContributorVote,  # 语料贡献者申请库（dialect_contributor.db）
+    strip_tone,                      # 拼音去声调（维护 pinyin_no_tone）
     init_db,
 )
 from flask_migrate import Migrate     # 数据库迁移工具
@@ -208,6 +210,9 @@ def login():
         # 用户提交了登录表单
         account = request.form.get("account", "").strip()
         password = request.form.get("password", "").strip()
+        # 身份选择：user=普通用户(0) / contributor=语料贡献人(1)，对应 is_reviewer
+        identity = request.form.get("identity", "user").strip()
+        want_reviewer = (identity == "contributor")
         # 记住登录状态（勾了"记住我"则为 True）
         remember = request.form.get("remember") == "on"
 
@@ -225,6 +230,12 @@ def login():
         # 如果匹配返回 True，不匹配返回 False
         if user is None or not check_password_hash(user.password_hash, password):
             flash("账号或密码不正确。", "danger")
+            return render_template("login.html")
+
+        # 身份校验：所选身份必须与账号的 is_reviewer 一致
+        if user.is_reviewer != want_reviewer:
+            role_name = "语料贡献人" if want_reviewer else "普通用户"
+            flash(f"该账号不是{role_name}身份，请重新选择身份。", "danger")
             return render_template("login.html")
 
         # 登录成功！
@@ -252,83 +263,178 @@ def logout():
 
 
 # ============================================================================
-# 路由二：注册
+# 路由二：注册（两步流程）
+#   第一步 /register：基本信息（昵称/账号/密码必填；姓名选填；
+#                     邮箱与电话必填其一，电话需短信验证码认证）
+#   第二步 /register/profile：详细信息（出生年月/籍贯/职业/教育等）
 # ============================================================================
+
+def _parse_multi_entries(form, prefix):
+    """
+    解析前端多条目表单（居住地/能说语言）：
+    表单提交同名字段 prefix_region / prefix_detail 各多份，
+    返回 [{"region": ..., "detail": ...}, ...]
+    """
+    regions = form.getlist(prefix + "_region")
+    details = form.getlist(prefix + "_detail")
+    result = []
+    for i, r in enumerate(regions):
+        r = r.strip()
+        if r:
+            detail = details[i].strip() if i < len(details) else ""
+            result.append({"region": r, "detail": detail})
+    return result
+
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    """用户注册页面"""
+    """
+    注册第一步：基本信息。
+
+    三个必填项：昵称、账号、密码。
+    信息验证部分：姓名（选填）、邮箱（与电话必填其一）、
+    电话（必填其一，需短信验证码认证）。
+    保存成功后自动登录并跳转到第二步（/register/profile）。
+    """
     if current_user.is_authenticated:
         return redirect(url_for("index"))
 
     if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        account = request.form.get("account", "").strip()
-        password = request.form.get("password", "").strip()
-        phone = request.form.get("phone", "").strip()
-        sms_code = request.form.get("sms_code", "").strip()
+        username = request.form.get("username", "").strip()     # 昵称
+        account = request.form.get("account", "").strip()       # 账号
+        password = request.form.get("password", "").strip()     # 密码
+        real_name = request.form.get("real_name", "").strip()   # 姓名（选填）
+        email = request.form.get("email", "").strip()           # 邮箱
+        phone = request.form.get("phone", "").strip()           # 电话
+        sms_code = request.form.get("sms_code", "").strip()     # 短信验证码
 
-        # =================================================================
-        # 数据验证
-        # 永远不要信任用户输入！所有来自用户的数据都要验证。
-        # 这是防止"垃圾进，垃圾出"（GIGO, Garbage In Garbage Out）原则。
-        # =================================================================
-
-        # 用户名必填
+        # =============================================================
+        # 三个必填项：昵称 / 账号 / 密码
+        # =============================================================
         if not username:
-            flash("请输入用户名。", "warning")
+            flash("请输入昵称。", "warning")
             return render_template("register.html")
-
-        # 至少要有一种登录方式：账号密码 或 手机号
-        # 如果填了账号，则需要同时填密码
-        if account and not password:
+        if not account:
+            flash("请输入账号。", "warning")
+            return render_template("register.html")
+        if not password:
             flash("请输入密码。", "warning")
             return render_template("register.html")
 
-        # 如果填了手机号，则需要验证码
-        if phone and not sms_code:
-            flash("请输入短信验证码。", "warning")
+        # =============================================================
+        # 信息验证：邮箱与电话必填其一
+        # =============================================================
+        if not email and not phone:
+            flash("邮箱和手机号码必填其一。", "warning")
             return render_template("register.html")
 
-        # 账号和手机号至少填一个
-        if not account and not phone:
-            flash("请至少填写账号密码或手机号码中的一种。", "warning")
-            return render_template("register.html")
-
-        # 验证码校验（MVP阶段使用模拟验证码 1234）
         if phone:
+            if len(phone) != 11 or not phone.isdigit():
+                flash("手机号码格式不正确（需 11 位数字）。", "warning")
+                return render_template("register.html")
+            # 电话必须通过短信验证码认证
+            if not sms_code:
+                flash("请填写短信验证码。", "warning")
+                return render_template("register.html")
             if sms_code != Config.SMS_MOCK_CODE:
-                flash("验证码错误。", "danger")
+                flash("短信验证码错误。", "danger")
                 return render_template("register.html")
 
-        # 检查账号是否已被注册
-        if account:
-            existing_user = User.query.filter_by(account=account).first()
-            if existing_user:
-                flash(f"账号 '{account}' 已被注册，请换一个。", "danger")
-                return render_template("register.html")
+        if email and "@" not in email:
+            flash("邮箱格式不正确。", "warning")
+            return render_template("register.html")
 
-        # =================================================================
-        # 创建新用户
-        # =================================================================
-        user = User()
-        user.username = username
-        user.account = account if account else f"phone_{phone}"  # 纯手机号注册时自动生成账号
-        user.phone = phone
-        # generate_password_hash() 把明文密码变成不可逆的哈希值
-        # 参数 method='pbkdf2:sha256' 是哈希算法
-        # PBKDF2 是目前业界标准，比老旧的 MD5/SHA1 安全得多
-        user.password_hash = generate_password_hash(
-            password if password else phone  # 纯手机号注册，密码默认等于手机号
+        # =============================================================
+        # 唯一性检查
+        # =============================================================
+        if User.query.filter_by(account=account).first():
+            flash(f"账号 '{account}' 已被注册，请换一个。", "danger")
+            return render_template("register.html")
+        if phone and User.query.filter_by(phone=phone).first():
+            flash("该手机号已被注册。", "danger")
+            return render_template("register.html")
+
+        # =============================================================
+        # 创建用户并自动登录，进入第二步
+        # =============================================================
+        user = User(
+            username=username,
+            account=account,
+            real_name=real_name,
+            email=email,
+            phone=phone,
+            password_hash=generate_password_hash(password),
         )
         db.session.add(user)
         db.session.commit()
 
-        flash("注册成功！请使用您的账号密码登录。", "success")
-        return redirect(url_for("login"))
+        login_user(user)
+        flash("基本信息已保存，请继续填写详细信息。", "success")
+        return redirect(url_for("register_profile"))
 
-    # GET 请求 — 显示注册页面
+    # GET 请求 — 显示注册第一步
     return render_template("register.html")
+
+
+def _save_profile_detail(user, form):
+    """保存用户详细信息（注册第二步 / 个人中心补录共用）。"""
+    user.birth_month = form.get("birth_month", "").strip()
+    user.native_place = form.get("native_place", "").strip()
+    user.native_place_detail = form.get("native_place_detail", "").strip()
+    user.occupation = form.get("occupation", "").strip()
+    user.education = form.get("education", "").strip()
+    user.childhood_language = form.get("childhood_language", "").strip()
+    user.childhood_caregiver = form.get("childhood_caregiver", "").strip()
+    user.lived_places = json.dumps(
+        _parse_multi_entries(form, "lived"), ensure_ascii=False
+    )
+    user.languages_spoken = json.dumps(
+        _parse_multi_entries(form, "lang"), ensure_ascii=False
+    )
+    user.profile_completed = True
+
+
+def _profile_pf(user):
+    """构造个人中心回显用的详细信息字典（pf）。"""
+    def load_json(s):
+        try:
+            data = json.loads(s or "[]")
+            return data if isinstance(data, list) else []
+        except (ValueError, TypeError):
+            return []
+    return {
+        "birth_month": user.birth_month,
+        "native_place": user.native_place,
+        "native_place_detail": user.native_place_detail,
+        "occupation": user.occupation,
+        "education": user.education,
+        "childhood_language": user.childhood_language,
+        "childhood_caregiver": user.childhood_caregiver,
+        "lived_places": load_json(user.lived_places),
+        "languages_spoken": load_json(user.languages_spoken),
+    }
+
+
+@app.route("/register/profile", methods=["GET", "POST"])
+@login_required
+def register_profile():
+    """
+    注册第二步：详细信息。
+
+    出生年月（下拉）/ 籍贯（省市区县下拉+街道自填）/ 职业（自填）/
+    受教育程度（下拉六档）为必填（*）；
+    幼年语言环境 / 小时候和谁一起长大 / 居住过3年以上地点 /
+    能说的语言 为选填（多条目支持 + 号增加）。
+    填写完成提交后进入主界面。
+    """
+    if request.method == "POST":
+        _save_profile_detail(current_user, request.form)
+        db.session.commit()
+        flash("详细信息已保存，欢迎使用方言调查软件！", "success")
+        return redirect(url_for("index"))
+
+    # GET 请求 — 显示详细信息表单
+    return render_template("register_profile.html")
 
 
 # ============================================================================
@@ -358,7 +464,173 @@ def index():
             + ModifyRequest.query.filter_by(status="pending").count()
         ),
     }
-    return render_template("index.html", stats=stats)
+
+    # 语料贡献者申请相关（首页入口状态）
+    contributor_status = None   # 当前用户的申请状态：pending / approved / rejected / None
+    if current_user.is_reviewer:
+        contributor_status = "is_reviewer"
+    else:
+        my_apply = ContributorApply.query.filter_by(
+            applicant_id=current_user.id
+        ).order_by(ContributorApply.created_at.desc()).first()
+        if my_apply:
+            contributor_status = my_apply.status
+    # 待投票的申请数（供语料贡献人查看）
+    pending_apply_count = ContributorApply.query.filter_by(status="pending").count()
+
+    return render_template(
+        "index.html",
+        stats=stats,
+        contributor_status=contributor_status,
+        pending_apply_count=pending_apply_count,
+    )
+
+
+# ============================================================================
+# 路由四：语料贡献者申请（投票制）
+# ============================================================================
+
+@app.route("/contributor/apply", methods=["GET", "POST"])
+@login_required
+def contributor_apply():
+    """
+    语料贡献者申请页面。
+
+    普通用户（is_reviewer=0）填写申请原因/个人自述（不少于 100 字）提交申请，
+    申请提交后发送给所有语料贡献者投票。
+    """
+    # 已是语料贡献人 → 无需申请
+    if current_user.is_reviewer:
+        flash("您已经是语料贡献人，无需申请。", "info")
+        return redirect(url_for("index"))
+
+    # 已有待审核申请 → 不能重复提交
+    existing = ContributorApply.query.filter_by(
+        applicant_id=current_user.id, status="pending"
+    ).first()
+    if existing:
+        flash("您已提交过申请，正在等待语料贡献人投票。", "info")
+        return redirect(url_for("index"))
+
+    if request.method == "POST":
+        reason = request.form.get("reason", "").strip()
+        if len(reason) < 100:
+            flash(f"申请原因/个人自述不能少于 100 字（当前 {len(reason)} 字）。", "warning")
+            return render_template("contributor_apply.html", reason=reason)
+
+        apply = ContributorApply(applicant_id=current_user.id, reason=reason)
+        db.session.add(apply)
+        db.session.commit()
+        flash("申请已提交，已发送给所有语料贡献人进行投票。", "success")
+        return redirect(url_for("index"))
+
+    return render_template("contributor_apply.html", reason="")
+
+
+@app.route("/contributor/review")
+@login_required
+@reviewer_required
+def contributor_review():
+    """
+    语料贡献者申请列表 — 仅语料贡献人可访问。
+
+    支持按状态筛选：pending（待投票，默认）/ approved（已通过）/ rejected（已拒绝）。
+    待投票的展示完整申请人信息与投票按钮；已处理的展示历史概要。
+    """
+    status = request.args.get("status", "pending").strip()
+    if status not in ("pending", "approved", "rejected"):
+        status = "pending"
+
+    applies = ContributorApply.query.filter_by(status=status).order_by(
+        ContributorApply.created_at.desc()
+    ).all()
+
+    items = []
+    for ap in applies:
+        user = User.query.get(ap.applicant_id)
+        my_vote = ap.votes.filter_by(voter_id=current_user.id).first()
+        items.append({
+            "apply": ap,
+            "user": user,
+            "my_vote": my_vote.vote if my_vote else "",
+            "entry_count": Entry.query.filter_by(
+                contributor_id=ap.applicant_id
+            ).count() if user else 0,
+            "record_count": DialectRecord.query.filter_by(
+                contributor_id=ap.applicant_id
+            ).count() if user else 0,
+        })
+
+    # 当前贡献者总数（用于显示还需多少票）
+    total_reviewers = User.query.filter_by(is_reviewer=True).count()
+    # 需要同意票数：总数的一半及以上（ceil）
+    need_approve = (total_reviewers + 1) // 2
+
+    return render_template(
+        "contributor_review.html",
+        items=items,
+        total_reviewers=total_reviewers,
+        need_approve=need_approve,
+        current_status=status,
+    )
+
+
+@app.route("/contributor/vote/<int:apply_id>", methods=["POST"])
+@login_required
+@reviewer_required
+def contributor_vote(apply_id):
+    """
+    语料贡献者对申请投票（同意/拒绝）。
+
+    通过判定：同意票数 ≥ 当前语料贡献者总数的一半 → 通过，
+    申请人 is_reviewer 置为 1；全部贡献者都投完票仍未过半 → 拒绝。
+    """
+    ap = ContributorApply.query.get_or_404(apply_id)
+    if ap.status != "pending":
+        flash("该申请已处理完成，无法再投票。", "warning")
+        return redirect(url_for("contributor_review"))
+
+    vote = request.form.get("vote", "").strip()
+    if vote not in ("approve", "reject"):
+        flash("无效的投票操作。", "warning")
+        return redirect(url_for("contributor_review"))
+
+    # 去重：同一人不能重复投票
+    if ap.votes.filter_by(voter_id=current_user.id).first():
+        flash("您已对本申请投过票，不能重复投票。", "warning")
+        return redirect(url_for("contributor_review"))
+
+    db.session.add(ContributorVote(
+        apply_id=ap.id, voter_id=current_user.id, vote=vote
+    ))
+    db.session.flush()
+
+    # 当前语料贡献者总数（投票时刻）
+    total_reviewers = User.query.filter_by(is_reviewer=True).count()
+    approve_count = ap.approve_count
+
+    if approve_count * 2 >= total_reviewers:
+        # 同意票达到总数一半及以上 → 通过
+        ap.status = "approved"
+        user = User.query.get(ap.applicant_id)
+        if user:
+            user.is_reviewer = True
+        db.session.commit()
+        flash(
+            f"该申请人已获得 {approve_count}/{total_reviewers} 票（≥半数），"
+            f"已通过并成为语料贡献人。",
+            "success",
+        )
+    elif ap.vote_count >= total_reviewers:
+        # 所有贡献者都投完票但同意未过半数 → 拒绝
+        ap.status = "rejected"
+        db.session.commit()
+        flash("所有语料贡献人都已投票但同意票未达半数，该申请已拒绝。", "info")
+    else:
+        db.session.commit()
+        flash(f"投票已记录（当前同意 {approve_count}/{total_reviewers}，仍需更多票）。", "info")
+
+    return redirect(url_for("contributor_review"))
 
 
 # ============================================================================
@@ -368,9 +640,16 @@ def index():
 @app.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile():
-    """个人信息页面 — 查看和修改个人信息"""
+    """个人信息页面 — 查看和修改个人信息 + 补录详细信息"""
     if request.method == "POST":
-        # 处理信息修改
+        # 详细信息表单（个人中心补录/修改，与注册第二步同格式）
+        if request.form.get("form_type") == "detail":
+            _save_profile_detail(current_user, request.form)
+            db.session.commit()
+            flash("详细信息已保存。", "success")
+            return redirect(url_for("profile"))
+
+        # 基本信息表单（昵称/电话/密码）
         new_username = request.form.get("username", "").strip()
         new_phone = request.form.get("phone", "").strip()
         new_password = request.form.get("new_password", "").strip()
@@ -401,7 +680,10 @@ def profile():
         contributor_id=current_user.id
     ).count()
     return render_template(
-        "profile.html", my_entries=my_entries, my_records=my_records
+        "profile.html",
+        my_entries=my_entries,
+        my_records=my_records,
+        pf=_profile_pf(current_user),
     )
 
 
@@ -508,6 +790,72 @@ def search_entry():
         keyword=keyword,
         category=category,
         pagination=entries_page,
+    )
+
+
+@app.route("/search/pinyin")
+@login_required
+def search_pinyin():
+    """
+    执行"按拼音检索"。
+
+    用户输入声母 + 韵母，展示该声韵组合的四个声调的所有字，
+    按声调顺序排列（一声 55 / 二声 35 / 三声 214 / 四声 51，
+    其余调值排在后面），每个字可点击进入详情。
+
+    面向大众的匹配策略（不依赖声韵调字段的拆分习惯）：
+      1. 精确匹配：shengmu == 输入声母 且 yunmu == 输入韵母
+      2. 拼音无调匹配：pinyin_no_tone == 「声母+韵母」去声调后的目标
+         （如输入 w+o → 目标 wo，pinyin_no_tone='wo'（由 wǒ 自动维护）命中，
+          无论库里声韵调拆成 空声母+uo 还是 w+o 都能找到）
+    """
+    shengmu = request.args.get("shengmu", "").strip()
+    yunmu = request.args.get("yunmu", "").strip()
+
+    if not shengmu or not yunmu:
+        flash("请输入声母和韵母。", "warning")
+        return redirect(url_for("search", mode="pinyin"))
+
+    # ü 输入兼容：普通键盘打不出 ü，按输入法惯例允许用 v 代替（n+v → nü）
+    yunmu = yunmu.replace("v", "ü")
+    shengmu = shengmu.replace("v", "ü")
+
+    # 目标无调拼音（如 w+o → wo；t+ian → tian）
+    target = strip_tone(shengmu + yunmu)
+
+    # 一条 SQL 同时匹配两种方式（走 pinyin_no_tone 索引，避免全表扫描）：
+    #   ① 精确匹配：声韵调字段完全一致
+    #   ② 拼音无调匹配：pinyin_no_tone == 目标（如 wǒ->wo 命中 w+o，
+    #      无论库里声韵调拆成 空声母+uo 还是 w+o 都能找到）
+    from sqlalchemy import or_
+    entries = Entry.query.filter(
+        or_(
+            db.and_(Entry.shengmu == shengmu, Entry.yunmu == yunmu),
+            Entry.pinyin_no_tone == target,
+        )
+    ).all()
+
+    # 按声调排序：55(一声) → 35(二声) → 214(三声) → 51(四声)，其余排后，再按字排序
+    tone_order = {"55": 0, "35": 1, "214": 2, "51": 3}
+
+    def sort_key(e):
+        return (tone_order.get(e.shengdiao, 9), e.shengdiao, e.word)
+
+    entries.sort(key=sort_key)
+
+    # 按声调分组（顺序 = 排序后顺序）
+    groups = {}
+    for e in entries:
+        groups.setdefault(e.shengdiao, []).append(e)
+
+    return render_template(
+        "search_pinyin_results.html",
+        shengmu=shengmu,
+        yunmu=yunmu,
+        total=len(entries),
+        entries=entries,
+        groups=groups,
+        tone_labels={"55": "一声", "35": "二声", "214": "三声", "51": "四声"},
     )
 
 
@@ -805,58 +1153,60 @@ def collect_search_entry():
 
     返回结构：
       {
-        "exists": 展示库中是否存在该字（word 完全匹配）,
-        "entry":   存在的词条完整信息（供修改申请表单预填）,
+        "exists":  展示库中是否存在该字（word 完全匹配）,
+        "entries": 该字的全部词条（多音字有多个拼音时是多个条目，每个含完整字段）,
         "matches": 模糊匹配到的其他词条列表（供参考，不含精确匹配项）,
       }
 
-    前端据此决定显示"添加申请"还是"修改申请"表单。
+    前端据此决定显示"添加申请"还是"修改申请"表单；
+    多音字（同一字多个拼音）会返回多个条目，前端逐一展示。
     """
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
 
     if not keyword:
-        return jsonify({"exists": False, "entry": None, "matches": []})
+        return jsonify({"exists": False, "entries": [], "matches": []})
 
-    # 精确匹配：word 完全相同（以"字"为单位判断）
-    exact = Entry.query.filter(Entry.word == keyword).first()
+    # 精确匹配：word 完全相同（多音字可能有多个拼音条目）
+    exact_entries = Entry.query.filter(Entry.word == keyword).all()
+    exact_ids = {e.id for e in exact_entries}
 
     # 模糊匹配：包含关键词的其他词条（供参考）
     q = Entry.query.filter(Entry.word.contains(keyword))
     if category:
         q = q.filter(Entry.category == category)
     matches = [
-        {"id": e.id, "word": e.word, "category": e.category}
+        {"id": e.id, "word": e.word, "pinyin": e.pinyin, "category": e.category}
         for e in q.limit(10).all()
-        if not exact or e.id != exact.id
+        if e.id not in exact_ids
     ]
 
-    # 精确匹配命中时，返回词条完整字段，供修改申请表单预填
-    entry_data = None
-    if exact:
-        entry_data = {
-            "id": exact.id,
-            "word": exact.word,
-            "category": exact.category,
-            "pinyin": exact.pinyin,
-            "shengmu": exact.shengmu,
-            "yunmu": exact.yunmu,
-            "shengdiao": exact.shengdiao,
-            "old_niu": exact.old_niu,
-            "old_yun": exact.old_yun,
-            "mid_she": exact.mid_she,
-            "mid_deng": exact.mid_deng,
-            "mid_hu": exact.mid_hu,
-            "mid_diao": exact.mid_diao,
-            "mid_yun": exact.mid_yun,
-            "mid_niu": exact.mid_niu,
-            "fanqie_shang": exact.fanqie_shang,
-            "fanqie_xia": exact.fanqie_xia,
-        }
+    # 精确匹配命中时，返回每个条目的完整字段，供修改申请表单预填
+    entries_data = []
+    for e in exact_entries:
+        entries_data.append({
+            "id": e.id,
+            "word": e.word,
+            "category": e.category,
+            "pinyin": e.pinyin,
+            "shengmu": e.shengmu,
+            "yunmu": e.yunmu,
+            "shengdiao": e.shengdiao,
+            "old_niu": e.old_niu,
+            "old_yun": e.old_yun,
+            "mid_she": e.mid_she,
+            "mid_deng": e.mid_deng,
+            "mid_hu": e.mid_hu,
+            "mid_diao": e.mid_diao,
+            "mid_yun": e.mid_yun,
+            "mid_niu": e.mid_niu,
+            "fanqie_shang": e.fanqie_shang,
+            "fanqie_xia": e.fanqie_xia,
+        })
 
     return jsonify({
-        "exists": exact is not None,
-        "entry": entry_data,
+        "exists": len(exact_entries) > 0,
+        "entries": entries_data,
         "matches": matches,
     })
 
@@ -969,6 +1319,11 @@ def approve_add_request(req_id):
         flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
         return redirect(url_for("review_add_requests"))
 
+    # 防重复：(word, pinyin) 已存在于展示库则拒绝（多音字按拼音区分）
+    if Entry.query.filter_by(word=req.word, pinyin=req.pinyin).first():
+        flash(f"展示库中已有「{req.word}」（拼音 {req.pinyin or '空'}），请改走修改申请。", "warning")
+        return redirect(url_for("review_add_requests"))
+
     entry = Entry(
         word=req.word,
         category=req.category,
@@ -1037,6 +1392,15 @@ def approve_modify_request(req_id):
     entry.shengmu = req.shengmu
     entry.yunmu = req.yunmu
     entry.shengdiao = req.shengdiao
+    # 防冲突：覆盖后 (word, pinyin) 不能与其他词条重复
+    clash = Entry.query.filter(
+        Entry.word == req.word,
+        Entry.pinyin == req.pinyin,
+        Entry.id != entry.id,
+    ).first()
+    if clash:
+        flash(f"「{req.word}」（拼音 {req.pinyin or '空'}）已存在于展示库另一词条，无法应用此修改。", "warning")
+        return redirect(url_for("review_modify_requests"))
     # 记录最后修改人（申请者）与时间，体现"覆盖效果"
     entry.updated_by = req.applicant_id
     entry.updated_at = datetime.utcnow()
