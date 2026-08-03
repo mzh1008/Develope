@@ -1,0 +1,1416 @@
+/*
+============================================================================
+style.css — 全局样式表（移动端优先设计）
+============================================================================
+这个文件控制整个网站的外观。
+
+设计理念 — 移动端优先（Mobile First）：
+  因为用户的PDF明确说了要在手机上使用（微信公众号），
+  所以我们优先为小屏幕（手机）设计样式，
+  然后通过 @media 查询在大屏幕上做增强。
+  这样手机用户获得最佳体验，电脑用户也不会太差。
+
+CSS 基础概念（给中文系同学）：
+  - 选择器：决定"哪些元素"受影响。如 .navbar 表示 class="navbar" 的元素
+  - 属性：决定"什么效果"。如 color: red 表示文字变红
+  - 单位：
+    px = 像素（固定大小，不推荐用太多）
+    rem = 相对单位（相对于根字体，更适合响应式设计）
+    % = 百分比（相对于父元素）
+    vh/vw = 视口高度/宽度百分比（100vh = 整个屏幕高度）
+  - @media：条件判断，满足条件时才应用样式（如屏幕宽度 > 768px）
+============================================================================
+*/
+
+/* =========================================================================
+   1. 全局重置与基础变量
+   =========================================================================
+   不同的浏览器对 HTML 元素的默认样式处理不同（比如有的浏览器
+   body 默认有 8px 边距，有的没有），这会导致同一页面在不同
+   浏览器中看起来不一样。通过"CSS 重置"，我们抹平这些差异，
+   从一个统一的起点开始写样式。
+*/
+*, *::before, *::after {
+    box-sizing: border-box;  /* 让元素宽度包含 padding 和 border，方便计算 */
+    margin: 0;
+    padding: 0;
+}
+
+/* CSS 变量（Custom Properties）
+   把常用的颜色、字号定义为变量，方便统一修改。
+   比如主色调改了，只需要改一行 --primary，不用全文搜索替换。
+*/
+:root {
+    --primary: #1a73e8;        /* 主色调：蓝色，用于按钮、链接 */
+    --primary-dark: #1557b0;   /* 深蓝色：按钮悬停时 */
+    --success: #0d904f;        /* 绿色：成功提示 */
+    --danger: #d93025;         /* 红色：错误/危险提示 */
+    --warning: #f9ab00;        /* 黄色：警告提示 */
+    --info: #1967d2;           /* 蓝色：信息提示 */
+    --text: #202124;           /* 文字颜色：深灰（纯黑太刺眼） */
+    --text-secondary: #5f6368; /* 次要文字 */
+    --bg: #f8f9fa;             /* 页面背景 */
+    --card-bg: #ffffff;        /* 卡片背景 */
+    --border: #dadce0;         /* 边框颜色 */
+    --radius: 8px;             /* 圆角 */
+    --shadow: 0 1px 3px rgba(0,0,0,0.12); /* 阴影 */
+    --font-size: 16px;         /* 基础字号（手机舒适阅读的最小字号） */
+}
+
+/* 基础样式 */
+html {
+    font-size: var(--font-size);
+    /* smooth-scrolling 让页面内的锚点跳转有平滑滚动效果 */
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue",
+                 Arial, sans-serif;
+    /* 上面这一长串叫"字体栈"（Font Stack）
+       从左到右优先使用，如果用户的系统中没有排在前面的字体，
+       就尝试下一个。PingFang SC 是苹果的中文字体，
+       Microsoft YaHei 是 Windows 的微软雅黑。 */
+    color: var(--text);
+    background-color: var(--bg);
+    line-height: 1.6;  /* 行高为字号的 1.6 倍，读起来舒适 */
+    min-height: 100vh;
+}
+
+/* 链接样式 */
+a {
+    color: var(--primary);
+    text-decoration: none;  /* 去掉默认下划线 */
+}
+a:hover {
+    text-decoration: underline;
+}
+
+/* =========================================================================
+   2. 导航栏
+   ========================================================================= */
+.navbar {
+    background-color: var(--primary);
+    color: white;
+    position: sticky;  /* 吸顶效果：滚动时导航栏始终在顶部 */
+    top: 0;
+    z-index: 100;  /* 确保导航栏在所有元素之上 */
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.nav-container {
+    display: flex;          /* Flexbox 布局：让子元素水平排列 */
+    align-items: center;    /* 垂直居中 */
+    justify-content: space-between; /* 两端对齐 */
+    padding: 0 16px;
+    height: 52px;
+    max-width: 960px;
+    margin: 0 auto;
+}
+
+.nav-brand {
+    color: white;
+    font-size: 1.1rem;
+    font-weight: bold;
+    white-space: nowrap;  /* 防止标题换行 */
+}
+
+.nav-brand:hover {
+    text-decoration: none;
+    opacity: 0.9;
+}
+
+/* 汉堡菜单按钮（手机上显示，电脑上隐藏） */
+.nav-toggle {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+}
+
+.nav-toggle span {
+    display: block;
+    width: 24px;
+    height: 2px;
+    background-color: white;
+    border-radius: 1px;
+}
+
+/* 导航菜单 */
+.nav-menu {
+    display: none;  /* 默认隐藏（手机上通过 JS 展开） */
+    flex-direction: column;
+    position: absolute;
+    top: 52px;
+    left: 0;
+    right: 0;
+    background-color: var(--primary);
+    padding: 0 16px 12px;
+}
+
+.nav-menu.active {
+    display: flex;
+}
+
+.nav-menu a {
+    color: white;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.2);
+    font-size: 0.95rem;
+}
+
+.nav-menu a:last-child {
+    border-bottom: none;
+}
+
+.nav-menu a:hover {
+    text-decoration: none;
+    opacity: 0.8;
+}
+
+/* =========================================================================
+   3. 主内容区
+   ========================================================================= */
+.main-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 16px;
+    min-height: calc(100vh - 52px - 60px);  /* 至少占满屏幕减去导航栏和页脚 */
+}
+
+/* =========================================================================
+   4. 闪现消息
+   ========================================================================= */
+.flash-container {
+    margin-bottom: 16px;
+}
+
+.flash-message {
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    position: relative;
+    font-size: 0.9rem;
+    animation: slideDown 0.3s ease;  /* 出现时有下滑动画 */
+}
+
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.flash-success { background-color: #e6f4ea; color: #1e7e34; border-left: 4px solid var(--success); }
+.flash-danger  { background-color: #fce8e6; color: #c5221f; border-left: 4px solid var(--danger); }
+.flash-warning { background-color: #fef7e0; color: #ea8600; border-left: 4px solid var(--warning); }
+.flash-info    { background-color: #e8f0fe; color: #174ea6; border-left: 4px solid var(--info); }
+
+.flash-close {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    background: none;
+    border: none;
+    font-size: 1.2rem;
+    cursor: pointer;
+    opacity: 0.5;
+    line-height: 1;
+}
+
+.flash-close:hover { opacity: 1; }
+
+/* =========================================================================
+   5. 登录/注册页面
+   ========================================================================= */
+.auth-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 80vh;
+}
+
+.auth-card {
+    background: var(--card-bg);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    padding: 32px 24px;
+    width: 100%;
+    max-width: 400px;
+}
+
+.auth-title {
+    text-align: center;
+    font-size: 1.5rem;
+    margin-bottom: 4px;
+    color: var(--primary);
+}
+
+.auth-subtitle {
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 28px;
+}
+
+.auth-form {
+    /* 表单内的元素垂直排列 */
+}
+
+/* =========================================================================
+   6. 表单元素
+   ========================================================================= */
+.form-group {
+    margin-bottom: 16px;
+}
+
+.form-label {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 500;
+    margin-bottom: 6px;
+    color: var(--text);
+}
+
+.form-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 1rem;
+    transition: border-color 0.2s;  /* 过渡动画：边框颜色变化时有平滑效果 */
+    background-color: var(--card-bg);
+}
+
+.form-input:focus {
+    outline: none;  /* 去掉浏览器默认的聚焦轮廓 */
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(26,115,232,0.15);
+}
+
+.form-input:disabled {
+    background-color: #f1f3f4;
+    color: var(--text-secondary);
+}
+
+.form-hint {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 4px;
+}
+
+.form-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+}
+
+/* =========================================================================
+   7. 按钮
+   ========================================================================= */
+.btn {
+    display: inline-block;
+    padding: 10px 20px;
+    border: none;
+    border-radius: var(--radius);
+    font-size: 0.95rem;
+    cursor: pointer;  /* 鼠标悬停时变成手型 */
+    text-align: center;
+    transition: all 0.2s;
+    font-weight: 500;
+}
+
+.btn:hover {
+    text-decoration: none;
+    opacity: 0.9;
+}
+
+.btn:active {
+    transform: scale(0.97);  /* 点击时微微缩小，给用户反馈 */
+}
+
+.btn-primary {
+    background-color: var(--primary);
+    color: white;
+}
+
+.btn-primary:hover { background-color: var(--primary-dark); }
+
+.btn-success {
+    background-color: var(--success);
+    color: white;
+}
+
+.btn-danger {
+    background-color: var(--danger);
+    color: white;
+}
+
+.btn-outline {
+    background-color: transparent;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+}
+
+.btn-outline:hover {
+    background-color: rgba(26,115,232,0.05);
+}
+
+.btn-block {
+    display: block;
+    width: 100%;
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 0.85rem;
+}
+
+.btn-sms {
+    background-color: var(--primary);
+    color: white;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    padding: 10px 12px;
+    min-width: 100px;
+}
+
+.btn-sms:disabled {
+    background-color: #ccc;
+    cursor: not-allowed;
+}
+
+/* =========================================================================
+   8. 首页
+   ========================================================================= */
+.welcome-section {
+    text-align: center;
+    padding: 24px 0;
+}
+
+.welcome-section h1 {
+    font-size: 1.4rem;
+    margin-bottom: 4px;
+}
+
+.welcome-section p {
+    color: var(--text-secondary);
+}
+
+.stats-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.stat-card {
+    flex: 1;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 16px;
+    text-align: center;
+    box-shadow: var(--shadow);
+}
+
+.stat-number {
+    font-size: 1.8rem;
+    font-weight: bold;
+    color: var(--primary);
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 4px;
+}
+
+.action-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;  /* 两列 */
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.action-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px 16px;
+    box-shadow: var(--shadow);
+    display: block;
+    color: var(--text);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.action-card:hover {
+    text-decoration: none;
+    transform: translateY(-2px);  /* 悬停时微微上浮 */
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.action-card-review {
+    grid-column: 1 / -1;  /* 审核后台卡片占满一整行 */
+}
+
+.action-icon {
+    font-size: 2rem;
+    margin-bottom: 8px;
+}
+
+.action-card h2 {
+    font-size: 1rem;
+    margin-bottom: 4px;
+}
+
+.action-card p {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.points-banner {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    box-shadow: var(--shadow);
+}
+
+.points-icon {
+    color: #f9ab00;
+    margin-right: 4px;
+}
+
+.points-hint {
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+
+/* =========================================================================
+   9. 通用页面布局
+   ========================================================================= */
+.page-container {
+    /* 所有功能页面的统一容器 */
+}
+
+.page-title {
+    font-size: 1.3rem;
+    margin-bottom: 4px;
+}
+
+.page-desc {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+}
+
+/* =========================================================================
+   10. 搜索页
+   ========================================================================= */
+.search-tabs {
+    display: flex;
+    border-bottom: 2px solid var(--border);
+    margin-bottom: 16px;
+}
+
+.search-tab {
+    padding: 10px 20px;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;  /* 让激活的边框和下面的线重叠 */
+}
+
+.search-tab:hover {
+    text-decoration: none;
+    color: var(--primary);
+}
+
+.search-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    font-weight: 500;
+}
+
+.search-panel {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+}
+
+.search-panel h2 {
+    font-size: 1.1rem;
+    margin-bottom: 12px;
+}
+
+.search-input-row {
+    display: flex;
+    gap: 8px;
+}
+
+.search-input-row .form-input {
+    flex: 1;
+}
+
+.radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.radio-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.9rem;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;  /* 圆角胶囊形 */
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.radio-item:has(input:checked) {
+    background-color: #e8f0fe;
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.radio-item input {
+    accent-color: var(--primary);  /* 选中时的颜色 */
+}
+
+.ipa-input-row {
+    display: flex;
+    gap: 8px;
+}
+
+/* =========================================================================
+   11. 搜索结果
+   ========================================================================= */
+.result-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+}
+
+.result-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.result-word {
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: var(--primary);
+}
+
+.entry-category-tag {
+    display: inline-block;
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    background-color: #e8f0fe;
+    color: var(--primary);
+    border-radius: 12px;
+}
+
+.result-body {
+    /* 结果详情区域 */
+}
+
+.mini-region {
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.mini-region-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background-color: #f8f9fa;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.region-toggle {
+    margin-left: auto;
+    font-size: 0.7rem;
+}
+
+.mini-region-body {
+    padding: 8px 12px;
+}
+
+.mini-record {
+    font-size: 0.85rem;
+    padding: 4px 0;
+    border-bottom: 1px dotted var(--border);
+}
+
+.mini-record:last-child {
+    border-bottom: none;
+}
+
+.mini-record span {
+    margin-right: 12px;
+}
+
+.mini-record audio {
+    height: 32px;
+    margin-top: 4px;
+}
+
+/* =========================================================================
+   12. 词条详情页
+   ========================================================================= */
+.entry-info-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+}
+
+.entry-info-card h1 {
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+}
+
+.entry-actions {
+    margin-top: 12px;
+}
+
+.region-group {
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.region-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background-color: #f1f3f4;
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 0.95rem;
+    user-select: none;  /* 防止双击选中文字 */
+}
+
+.region-name {
+    flex: 1;
+}
+
+.region-count {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    font-weight: normal;
+}
+
+.region-body {
+    padding: 0;
+}
+
+.region-body .record-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid #f1f3f4;
+}
+
+.region-body .record-item:last-child {
+    border-bottom: none;
+}
+
+.record-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid #f1f3f4;
+}
+
+.record-item:last-child {
+    border-bottom: none;
+}
+
+.record-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.record-table td {
+    padding: 4px 8px 4px 0;
+    vertical-align: top;
+    font-size: 0.9rem;
+}
+
+.record-label {
+    color: var(--text-secondary);
+    white-space: nowrap;
+    width: 70px;
+    font-weight: 500;
+}
+
+.ipa-text {
+    font-family: "Gentium Plus", "Charis SIL", "Doulos SIL", "Lucida Sans Unicode",
+                 "Arial Unicode MS", serif;
+    /* 国际音标需要专门的字体才能正确显示
+       Gentium Plus 和 Charis SIL 是 SIL 国际开发的免费字体，
+       对国际音标的支持非常好
+       如果用户的系统中没有这些字体，会退回到 Arial Unicode MS */
+}
+
+/* =========================================================================
+   13. 表格（数据表格）
+   ========================================================================= */
+.table-responsive {
+    overflow-x: auto;  /* 表格太宽时可以水平滚动 */
+    -webkit-overflow-scrolling: touch;  /* iOS 平滑滚动 */
+    margin-bottom: 16px;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    overflow: hidden;
+    font-size: 0.85rem;
+}
+
+.data-table th {
+    background-color: var(--primary);
+    color: white;
+    padding: 10px 8px;
+    text-align: left;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.data-table td {
+    padding: 8px;
+    border-bottom: 1px solid var(--border);
+}
+
+.data-table tr:hover {
+    background-color: #f8f9fa;
+}
+
+/* =========================================================================
+   14. 审核页
+   ========================================================================= */
+.approve-all-form {
+    margin-bottom: 16px;
+}
+
+.review-list {
+    /* 审核列表容器 */
+}
+
+.review-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.review-info {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.review-info strong {
+    font-size: 1.1rem;
+}
+
+.review-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* =========================================================================
+   15. 采集页
+   ========================================================================= */
+.collect-results {
+    margin-top: 12px;
+}
+
+.entry-result-list {
+    list-style: none;
+}
+
+.entry-result-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f1f3f4;
+}
+
+.entry-word {
+    font-size: 1.1rem;
+    font-weight: 500;
+    flex: 1;
+}
+
+/* =========================================================================
+   16. 空状态 / 分页 / 导出
+   ========================================================================= */
+.empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-secondary);
+}
+
+.empty-state p {
+    margin-bottom: 16px;
+}
+
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.page-info {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.export-actions {
+    margin-top: 16px;
+    text-align: center;
+}
+
+/* =========================================================================
+   17. IPA 键盘
+   ========================================================================= */
+.ipa-keyboard {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-top: 8px;
+}
+
+.ipa-section-title {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    margin-top: 8px;
+}
+
+.ipa-section-title:first-child {
+    margin-top: 0;
+}
+
+.ipa-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.ipa-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #f8f9fa;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-family: "Gentium Plus", "Charis SIL", "Lucida Sans Unicode", serif;
+    transition: all 0.15s;
+}
+
+.ipa-key:hover {
+    background-color: #e8f0fe;
+    border-color: var(--primary);
+}
+
+.ipa-key:active {
+    background-color: var(--primary);
+    color: white;
+    transform: scale(0.95);
+}
+
+/* =========================================================================
+   18. 页脚
+   ========================================================================= */
+.footer {
+    text-align: center;
+    padding: 16px;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+    margin-top: 24px;
+}
+
+/* =========================================================================
+   19. 短信验证码行
+   ========================================================================= */
+.sms-row {
+    display: flex;
+    gap: 8px;
+}
+
+.sms-input {
+    flex: 1;
+}
+
+/* =========================================================================
+   20. 认证相关辅助
+   ========================================================================= */
+.auth-switch {
+    text-align: center;
+    margin-top: 12px;
+}
+
+.auth-link {
+    text-align: center;
+    margin-top: 16px;
+    font-size: 0.9rem;
+}
+
+/* =========================================================================
+   21. 个人信息卡片
+   ========================================================================= */
+.profile-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+}
+
+.profile-card h2 {
+    font-size: 1.15rem;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+}
+
+.profile-card h3 {
+    font-size: 1rem;
+    margin: 20px 0 12px;
+}
+
+.points-info {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-top: 8px;
+}
+
+.points-info ul {
+    padding-left: 20px;
+    margin-top: 4px;
+}
+
+.points-info li {
+    margin-bottom: 2px;
+}
+
+/* =========================================================================
+   22. 已有数据展示
+   ========================================================================= */
+.existing-data {
+    margin-bottom: 16px;
+}
+
+.existing-data h3 {
+    font-size: 1rem;
+    margin-bottom: 8px;
+}
+
+/* =========================================================================
+   23. 响应式设计 — 电脑/平板适配
+   =========================================================================
+   当屏幕宽度大于 640px 时，应用以下增强样式。
+   这是我们前面说的"移动端优先"策略：
+   默认样式是给手机用的，大屏幕时只做必要的补充。
+*/
+@media (min-width: 640px) {
+    .nav-toggle {
+        display: none;  /* 电脑上隐藏汉堡菜单 */
+    }
+
+    .nav-menu {
+        display: flex;
+        flex-direction: row;
+        position: static;
+        padding: 0;
+        gap: 8px;
+    }
+
+    .nav-menu a {
+        border-bottom: none;
+        padding: 6px 12px;
+    }
+
+    .action-grid {
+        grid-template-columns: 1fr 1fr 1fr;  /* 三列 */
+    }
+
+    .stats-row {
+        /* 保持 flex */
+    }
+
+    .review-card {
+        flex-direction: row;
+    }
+
+    .main-container {
+        padding: 24px;
+    }
+}
+
+/* 打印样式：打印时隐藏导航栏 */
+@media print {
+    .navbar, .footer, .btn, .export-actions {
+        display: none;
+    }
+}
+
+/* =========================================================================
+   24. 录音按钮状态
+   ========================================================================= */
+.btn-outline.recording {
+    background-color: var(--danger);
+    color: white;
+    border-color: var(--danger);
+    animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+/* =========================================================================
+   25. 批量导入页
+   ========================================================================= */
+.import-upload-area {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 30px 20px;
+    text-align: center;
+    background-color: #fafafa;
+    transition: border-color 0.3s, background-color 0.3s;
+    cursor: pointer;
+}
+.import-upload-area:hover {
+    border-color: var(--primary);
+    background-color: #f0f7ff;
+}
+.import-upload-area input[type="file"] {
+    display: none;
+}
+.import-file-label {
+    display: inline-block;
+    padding: 12px 24px;
+    background-color: var(--primary);
+    color: white;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-size: 0.95rem;
+    transition: background-color 0.2s;
+}
+.import-file-label:hover {
+    background-color: #1557b0;
+}
+.import-hint {
+    margin-top: 8px;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+/* 模板说明折叠区 */
+.template-section {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-top: 16px;
+    box-shadow: var(--shadow);
+}
+.template-section summary {
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--primary);
+    font-size: 0.95rem;
+}
+.template-section table {
+    margin-top: 8px;
+}
+
+/* 预览区标题 */
+.preview-section {
+    margin-bottom: 20px;
+}
+.preview-section h2 {
+    font-size: 1rem;
+    margin-bottom: 0;
+    padding: 8px 12px;
+    border-radius: var(--radius) var(--radius) 0 0;
+}
+.preview-section h2.preview-new {
+    background-color: #e6f4ea;
+    color: #1e7e34;
+}
+.preview-section h2.preview-duplicate {
+    background-color: #fef7e0;
+    color: #ea8600;
+}
+.preview-section h2.preview-error {
+    background-color: #fce8e6;
+    color: #c5221f;
+}
+.preview-table-wrapper {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+.preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+.preview-table th {
+    background-color: #f1f3f4;
+    padding: 6px 8px;
+    text-align: left;
+    font-weight: 500;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+}
+.preview-table td {
+    padding: 6px 8px;
+    border-top: 1px solid var(--border);
+}
+.preview-table tr.selectable {
+    cursor: pointer;
+}
+.preview-table tr.selectable.selected {
+    background-color: #e8f0fe;
+}
+
+/* page-desc 页面描述 */
+.page-desc {
+    text-align: center;
+    color: var(--text-secondary);
+    margin-top: -8px;
+    margin-bottom: 16px;
+    font-size: 0.9rem;
+}
+
+/* stats-row 卡片左边框颜色 */
+.stat-card {
+    border-left: 3px solid var(--primary);
+}
+
+/* =========================================================================
+   26. 编辑表单
+   ========================================================================= */
+.edit-form {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    max-width: 560px;
+}
+
+.edit-form .form-group {
+    margin-bottom: 16px;
+}
+
+.edit-form label {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
+.edit-form input[type="text"],
+.edit-form select {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.95rem;
+}
+
+.edit-form input[type="file"] {
+    font-size: 0.9rem;
+}
+
+.edit-form .form-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+/* =========================================================================
+   27. 记录操作按钮
+   ========================================================================= */
+.record-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #f1f3f4;
+}
+
+/* =========================================================================
+   28. 词条音韵信息
+   ========================================================================= */
+.entry-phonology {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 8px;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.phonology-item {
+    background: #f8f9fa;
+    padding: 4px 10px;
+    border-radius: 4px;
+}
+
+/* =========================================================================
+   29. 数据修正页面 — 随机词条卡片网格
+   ========================================================================= */
+.correction-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+.correction-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 12px;
+    text-decoration: none;
+    transition: box-shadow 0.2s, border-color 0.2s;
+    cursor: pointer;
+}
+
+.correction-card:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border-color: var(--primary);
+}
+
+.correction-word {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+}
+
+/* =========================================================================
+   30. 编辑词条页 — 方言记录编辑卡片
+   ========================================================================= */
+.edit-section {
+    margin-bottom: 32px;
+}
+
+.edit-section-title {
+    font-size: 1.1rem;
+    color: var(--text-primary);
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--primary);
+}
+
+.record-edit-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+.record-edit-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--border);
+}
+
+.record-edit-label {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--text-primary);
+}
+
+.record-status-tag {
+    font-size: 0.8rem;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #f0f0f0;
+    color: #888;
+}
+
+.record-status-tag.status-approved {
+    background: #e8f5e9;
+    color: #2e7d32;
+}
+
+.record-status-tag.status-pending {
+    background: #fff3e0;
+    color: #e65100;
+}
+
+.record-status-tag.status-rejected {
+    background: #ffebee;
+    color: #c62828;
+}
+
+.record-edit-actions {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border);
+}
+
+.current-audio {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.current-audio audio {
+    height: 32px;
+}

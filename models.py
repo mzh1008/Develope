@@ -1,0 +1,325 @@
+"""
+=============================================================================
+models.py — 数据库模型定义
+=============================================================================
+这个文件定义了整个系统的"数据结构"。
+
+对中文系同学的理解指南：
+  如果把整个软件比作一个图书馆，那 models.py 就是在定义
+  "图书卡片"上要写哪些项目（书名、作者、ISBN…），
+  以及"借书卡"上要写哪些项目（借书人、借阅日期…）。
+  每一张卡片就是一个"模型"（Model），对应数据库中的一张"表"（Table）。
+
+核心概念 — ORM（Object-Relational Mapping，对象关系映射）：
+  传统上操作数据库需要写 SQL 语句，比如：
+    SELECT * FROM user WHERE account = 'zhangsan';
+  但 SQLAlchemy 让我们可以用 Python 的"类"和"对象"来操作数据库：
+    User.query.filter_by(account='zhangsan').first()
+  这样我们全程用 Python 思维，不需要学 SQL 语法。
+
+核心概念 — 数据库关系：
+  数据库中有三种基本关系：
+  1. 一对一（One-to-One）：一个用户对应一个身份证号
+  2. 一对多（One-to-Many）：一个用户可以贡献多条方言记录
+  3. 多对多（Many-to-Many）：一个词条可以出现在多个方言区，一个方言区有多个词条
+=============================================================================
+"""
+
+# ---------------------------------------------------------------------------
+# 导入必要的库
+# ---------------------------------------------------------------------------
+# Flask-SQLAlchemy 是 Flask 框架的数据库扩展
+# 它把 Python 对象（类的实例）和数据库的记录（行）关联起来
+from flask_sqlalchemy import SQLAlchemy
+
+# Flask-Login 中的 UserMixin 提供了用户登录所需的默认方法
+# 比如 is_authenticated（是否已登录）、is_active（账号是否激活）等
+from flask_login import UserMixin
+
+# datetime 用于记录时间（如用户注册时间、数据提交时间）
+from datetime import datetime
+
+# ---------------------------------------------------------------------------
+# 创建数据库对象
+# ---------------------------------------------------------------------------
+# db 是整个应用操作数据库的"入口"，所有增删改查都通过它
+# 在 app.py 中会调用 db.init_app(app) 来把它和 Flask 绑定
+db = SQLAlchemy()
+
+
+# ============================================================================
+# 模型一：用户表（User）
+# ============================================================================
+class User(UserMixin, db.Model):
+    """
+    用户模型 — 存储所有注册用户的信息。
+
+    类比理解：就像图书馆的"读者证"，每个读者一个编号，记录基本信息。
+
+    继承关系说明：
+      - db.Model：表示这是一个数据库模型，会自动映射为数据库中的一张表
+      - UserMixin：Flask-Login 提供的混入类，让这个模型具备登录所需的方法
+    """
+
+    # __tablename__ 指定数据库中这个表的名字
+    # 如果不写，Flask 会自动用小写的类名 user 作为表名
+    __tablename__ = "user"
+
+    # ------------------------------------------------------------------
+    # 下面是表的列（字段）定义
+    # db.Column() 的第一个参数是数据类型，后面的参数是约束条件
+    # ------------------------------------------------------------------
+
+    # id：主键（Primary Key）
+    # 每个用户有一个唯一的数字编号，从 1 开始自动递增
+    # 就像学号一样，唯一标识一个人
+    id = db.Column(db.Integer, primary_key=True, comment="用户唯一编号")
+
+    # username：用户名（昵称），可重复
+    # String(64) 表示最多存 64 个字符
+    # nullable=False 表示必填，不能为空
+    username = db.Column(
+        db.String(64), nullable=False, comment="用户名（昵称，可重复）"
+    )
+
+    # account：登录账号，必须唯一
+    # unique=True 保证数据库里不会出现两个相同的账号
+    # 就像邮箱地址一样，每人独一份
+    account = db.Column(
+        db.String(64), unique=True, nullable=False, comment="登录账号（唯一）"
+    )
+
+    # password_hash：密码的哈希值（不是明文密码！）
+    # 安全原理：
+    #   绝对不能把用户的真实密码直接存数据库！
+    #   如果数据库泄露，所有用户的密码就全暴露了。
+    #   我们用一种叫"哈希"（Hash）的算法，把密码变成一串不可逆的乱码：
+    #     "123456" → "pbkdf2:sha256:600000$xxx$yyy"
+    #   登录时，把用户输入的密码同样哈希一次，比较结果是否一致。
+    #   这样即使黑客拿到数据库，也无法反推出原始密码。
+    #   就好比：你知道 3+5=8，但看到"8"你不知道是 3+5 还是 4+4。
+    password_hash = db.Column(
+        db.String(256), nullable=False, comment="密码哈希值（非明文）"
+    )
+
+    # phone：手机号码，可选
+    # 如果用户选择用手机号注册，这里就存手机号
+    phone = db.Column(db.String(11), default="", comment="手机号码")
+
+    # is_reviewer：是否为审核员
+    # Boolean 类型，默认 False（普通用户）
+    # 审核员可以看到审核后台，审核用户提交的方言数据
+    is_reviewer = db.Column(db.Boolean, default=False, comment="是否拥有审核权限")
+
+    # points：积分
+    # 默认 0，每贡献一个词条加相应分数
+    points = db.Column(db.Integer, default=0, comment="用户积分")
+
+    # created_at：注册时间
+    # datetime.utcnow 是 UTC 时间（世界标准时间），比北京时间慢8小时
+    # 为什么用 UTC？因为如果将来有海外用户，统一用 UTC 避免时区混乱
+    # 显示时再转成当地时间
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="注册时间"
+    )
+
+    # ------------------------------------------------------------------
+    # 关系定义
+    # ------------------------------------------------------------------
+    # 以下是 SQLAlchemy 的"关系"（relationship）功能
+    # 通过 relationship，可以直接用 Python 语法访问关联的数据
+    # 比如：user.dialect_records 就能获取该用户提交的所有方言记录
+    # 而不需要手动去另一个表里查
+
+    # 一个用户可以提交多条方言记录（一对多关系）
+    # backref='contributor' 表示在 DialectRecord 那边可以用 record.contributor 反查用户
+    dialect_records = db.relationship(
+        "DialectRecord", backref="contributor", lazy="dynamic"
+    )
+
+    # 一个用户可以创建多个词条（一对多关系）
+    entries = db.relationship("Entry", backref="creator", lazy="dynamic")
+
+    def __repr__(self):
+        """
+        对象的"自我介绍"，调试时方便打印查看。
+        比如 print(user) 会显示 <User 张三>
+        """
+        return f"<User {self.username}>"
+
+
+# ============================================================================
+# 模型二：词条表（Entry）
+# ============================================================================
+class Entry(db.Model):
+    """
+    词条模型 — 每个词条代表一个"被调查的语言单位"。
+
+    类比理解：就像字典的"词头"（headword）。
+    一部《新华字典》有几万个词头（字），每个词头下面有注音、释义。
+    这里的 Entry 就是那些词头（单字、短语、句子、长篇语料）。
+
+    注意：Entry 只存词条本身的信息（是什么字/词、什么类型），
+    具体每个方言区怎么读、音韵地位是什么，存在 DialectRecord 表里。
+    这样把"词条"和"读音"分开的设计叫"数据库规范化"。
+    """
+
+    __tablename__ = "entry"
+
+    id = db.Column(db.Integer, primary_key=True, comment="词条唯一编号")
+    word = db.Column(
+        db.String(512), nullable=False, comment="词条内容（单字/短语/句子/篇名）"
+    )
+
+    # category：词条类别
+    # 四种取值：single_char（单字）、phrase（短语）、sentence（句子）、long_text（长篇语料）
+    category = db.Column(
+        db.String(20), nullable=False,
+        comment="词条类别：single_char/phrase/sentence/long_text"
+    )
+
+    # status：审核状态
+    # pending（待审核）→ approved（已通过）或 rejected（已拒绝）
+    status = db.Column(
+        db.String(20), default="pending",
+        comment="审核状态：pending/approved/rejected"
+    )
+
+    # reject_reason：拒绝原因（审核员填写）
+    # 当词条被拒绝时，审核员可以填写原因，帮助提交者了解如何改进
+    reject_reason = db.Column(
+        db.String(500), default="", comment="拒绝原因"
+    )
+
+    # 上古音音韵地位 - 6个字段：摄、等、呼、调、韵、纽
+    old_she = db.Column(db.String(32), default="", comment="上古音-摄")
+    old_deng = db.Column(db.String(16), default="", comment="上古音-等")
+    old_hu = db.Column(db.String(16), default="", comment="上古音-呼")
+    old_diao = db.Column(db.String(16), default="", comment="上古音-调")
+    old_yun = db.Column(db.String(32), default="", comment="上古音-韵")
+    old_niu = db.Column(db.String(32), default="", comment="上古音-纽")
+
+    # 中古音音韵地位 - 6个字段：摄、等、呼、调、韵、纽
+    mid_she = db.Column(db.String(32), default="", comment="中古音-摄")
+    mid_deng = db.Column(db.String(16), default="", comment="中古音-等")
+    mid_hu = db.Column(db.String(16), default="", comment="中古音-呼")
+    mid_diao = db.Column(db.String(16), default="", comment="中古音-调")
+    mid_yun = db.Column(db.String(32), default="", comment="中古音-韵")
+    mid_niu = db.Column(db.String(32), default="", comment="中古音-纽")
+
+    # 反切
+    fanqie_shang = db.Column(db.String(16), default="", comment="反切上字")
+    fanqie_xia = db.Column(db.String(16), default="", comment="反切下字")
+
+    # 拼音 -> 拆分为 声母、韵母、声调
+    shengmu = db.Column(db.String(32), default="", comment="声母")
+    yunmu = db.Column(db.String(32), default="", comment="韵母")
+    shengdiao = db.Column(db.String(8), default="", comment="声调")
+
+    contributor_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
+    )
+
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="创建时间"
+    )
+
+    # 关联到 DialectRecord
+    # 一个词条可以有多个方言记录（比如"一"在北京话、广州话、上海话中的读音）
+    dialect_records = db.relationship(
+        "DialectRecord", backref="entry", lazy="dynamic"
+    )
+
+    def __repr__(self):
+        return f"<Entry {self.word} ({self.category})>"
+
+
+# ============================================================================
+# 模型三：方言记录表（DialectRecord）
+# ============================================================================
+class DialectRecord(db.Model):
+    """
+    方言记录模型 — 存一个词条在一个方言区里的具体读音信息。
+
+    类比理解：如果 Entry 是字典的"词头"，DialectRecord 就是词头下面的
+    "具体注音条目"。同一词头在不同方言里有不同的注音，一个方言里也可能
+    有多个读音（多音字/文白异读），所以词条和方言记录是"一对多"。
+
+    举个例子：
+      词条："一"
+        ├─ 方言记录1：北京话，pinyin=yī，IPA=i⁵⁵，中古音：影母质韵…
+        ├─ 方言记录2：广州话，pinyin=yat1，IPA=jɐt⁵，中古音：影母质韵…
+        └─ 方言记录3：上海话，pinyin=yih，IPA=iɪʔ⁵，中古音：影母质韵…
+    """
+
+    __tablename__ = "dialect_record"
+
+    id = db.Column(db.Integer, primary_key=True, comment="记录唯一编号")
+
+    # entry_id：这个记录属于哪个词条（外键）
+    # db.ForeignKey('entry.id') 建立了到 entry 表的引用
+    # 数据库会保证：如果 entry 里没有某个 id，这里就不能引用它（参照完整性）
+    entry_id = db.Column(
+        db.Integer, db.ForeignKey("entry.id"), nullable=False, comment="所属词条编号"
+    )
+
+    # dialect_region：方言区/方言点名称
+    # 比如"北京官话"、"粤语-广州话"、"闽语-潮汕话"等
+    # 将来可以扩展为省/市/区/街道的层级结构
+    dialect_region = db.Column(
+        db.String(128), nullable=False, comment="方言区或方言点名称"
+    )
+
+    # ipa：国际音标注音
+    # 国际音标（IPA, International Phonetic Alphabet）
+    # 是语言学家用来精确记录发音的一套符号系统
+    # 比如"帮"在北京话中的 IPA 是 [pɑŋ⁵⁵]
+    ipa = db.Column(db.String(128), default="", comment="国际音标（IPA）注音")
+
+    # audio_file：音频文件名
+    # 只存文件名，实际文件存在 static/uploads/ 目录下
+    # 这样数据库中存轻量级的文本引用，而不是重量级的二进制音频数据
+    audio_file = db.Column(db.String(256), default="", comment="方言读音音频文件名")
+
+    # status：审核状态（同 Entry）
+    status = db.Column(
+        db.String(20), default="pending",
+        comment="审核状态：pending（待审核）/approved（已通过）/rejected（已拒绝）"
+    )
+
+    # reject_reason：拒绝原因（审核员填写）
+    reject_reason = db.Column(
+        db.String(500), default="", comment="拒绝原因"
+    )
+
+    contributor_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
+    )
+
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="创建时间"
+    )
+
+    def __repr__(self):
+        return f"<DialectRecord {self.dialect_region}: {self.ipa}>"
+
+
+# ============================================================================
+# 辅助函数：初始化数据库
+# ============================================================================
+def init_db(app):
+    """
+    初始化数据库。
+    在 app.py 中，Flask 应用启动时会调用这个函数。
+
+    做的事：
+      1. 把 db 对象和 Flask 应用绑定
+      2. 创建所有表（如果它们还不存在的话）
+
+    注意：这个函数不会覆盖已有的数据，只会创建"缺失"的表。
+    """
+    db.init_app(app)
+    with app.app_context():
+        # create_all() 检查所有用 db.Model 定义的类，
+        # 把它们映射为数据库表，如果表不存在就创建
+        db.create_all()

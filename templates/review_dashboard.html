@@ -1,0 +1,53 @@
+<!--
+============================================================================
+review_dashboard.html — 审核后台仪表盘
+============================================================================
+审核员登录后首先看到的页面，展示待审核数据概览和工作统计。
+-->
+{% extends "base.html" %}
+{% block title %}审核后台 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">审核后台</h1>
+
+    <!-- 待审核统计 -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-number">{{ pending_entries }}</div>
+            <div class="stat-label">待审核词条</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ pending_records }}</div>
+            <div class="stat-label">待审核方言记录</div>
+        </div>
+    </div>
+
+    <!-- 审核工作统计 -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-number">{{ approved_today }}</div>
+            <div class="stat-label">今日通过记录数</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ total_approved }}</div>
+            <div class="stat-label">累计通过词条</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ total_rejected }}</div>
+            <div class="stat-label">累计拒绝词条</div>
+        </div>
+    </div>
+
+    <div class="action-grid">
+        <a href="{{ url_for('review_entries') }}" class="action-card">
+            <h2>审核词条</h2>
+            <p>查看和审核用户提交的新词条</p>
+        </a>
+        <a href="{{ url_for('review_records') }}" class="action-card">
+            <h2>审核方言记录</h2>
+            <p>查看和审核用户提交的方言读音数据</p>
+        </a>
+    </div>
+</div>
+{% endblock %}

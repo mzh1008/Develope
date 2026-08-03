@@ -1,0 +1,93 @@
+<!--
+============================================================================
+register.html — 用户注册页面
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}注册 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <h1 class="auth-title">新用户注册</h1>
+
+        <form method="POST" action="{{ url_for('register') }}" class="auth-form">
+
+            <!-- 用户名（必填） -->
+            <div class="form-group">
+                <label for="username" class="form-label">用户名 *</label>
+                <input type="text" id="username" name="username" class="form-input"
+                       placeholder="给自己取一个名字" required>
+            </div>
+
+            <!-- 账号（选填，但填了就必须填密码） -->
+            <div class="form-group">
+                <label for="account" class="form-label">账号</label>
+                <input type="text" id="account" name="account" class="form-input"
+                       placeholder="用于登录的账号（选填）">
+            </div>
+
+            <!-- 密码（选填，和账号搭配使用） -->
+            <div class="form-group">
+                <label for="password" class="form-label">密码</label>
+                <input type="password" id="password" name="password" class="form-input"
+                       placeholder="设置密码（选填）">
+            </div>
+
+            <!-- 手机号（选填，但填了就需要验证码） -->
+            <div class="form-group">
+                <label for="phone" class="form-label">手机号码</label>
+                <input type="tel" id="phone" name="phone" class="form-input"
+                       placeholder="11位手机号（选填）" maxlength="11">
+            </div>
+
+            <!-- 验证码（和手机号搭配使用） -->
+            <div class="form-group">
+                <label for="sms_code" class="form-label">短信验证码</label>
+                <div class="sms-row">
+                    <input type="text" id="sms_code" name="sms_code" class="form-input sms-input"
+                           placeholder="4位验证码" maxlength="4">
+                    <button type="button" id="sendSmsBtn" class="btn btn-sms" onclick="sendSmsCode()">
+                        获取验证码
+                    </button>
+                </div>
+            </div>
+
+            <!-- 提示 -->
+            <p class="form-hint">提示：您可以选择用"账号+密码"或"手机号+验证码"注册，也可以两者都填。</p>
+
+            <button type="submit" class="btn btn-primary btn-block">注 册</button>
+
+            <div class="auth-link">
+                已有账号？<a href="{{ url_for('login') }}">返回登录</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// 发送验证码逻辑，和登录页一样
+function sendSmsCode() {
+    const btn = document.getElementById('sendSmsBtn');
+    const phone = document.getElementById('phone').value.trim();
+    if (!phone || phone.length !== 11) {
+        alert('请先输入正确的11位手机号码。');
+        return;
+    }
+    alert('（MVP模拟）验证码已发送，验证码为：1234');
+    let countdown = 60;
+    btn.disabled = true;
+    const timer = setInterval(function() {
+        countdown--;
+        btn.textContent = countdown + '秒后重发';
+        if (countdown <= 0) {
+            clearInterval(timer);
+            btn.textContent = '获取验证码';
+            btn.disabled = false;
+        }
+    }, 1000);
+}
+</script>
+{% endblock %}

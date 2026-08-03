@@ -1,0 +1,138 @@
+<!--
+============================================================================
+entry_detail.html — 词条详情页面
+============================================================================
+显示某个词条在所有方言区中的完整读音信息。
+方言区可以折叠/展开，方便在手机上浏览。
+-->
+{% extends "base.html" %}
+{% block title %}{{ entry.word }} - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="entry-info-card">
+        <h1>{{ entry.word }}</h1>
+        <span class="entry-category-tag">
+            {% if entry.category == 'single_char' %}单字
+            {% elif entry.category == 'phrase' %}短语
+            {% elif entry.category == 'sentence' %}句子
+            {% elif entry.category == 'long_text' %}长篇语料
+            {% endif %}
+        </span>
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>声母：</strong>{{ entry.shengmu }}</span>
+            <span class="phonology-item"><strong>韵母：</strong>{{ entry.yunmu }}</span>
+            <span class="phonology-item"><strong>声调：</strong>{{ entry.shengdiao }}</span>
+        </div>
+        {% if entry.category == 'single_char' %}
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>反切：</strong>{{ entry.fanqie_shang }}{{ entry.fanqie_xia }}</span>
+        </div>
+        <details style="margin-top:8px;">
+            <summary style="cursor:pointer;font-size:0.9rem;color:var(--text-secondary);">查看音韵地位</summary>
+            <div class="entry-phonology" style="margin-top:8px;">
+                <div><strong>上古音：</strong>摄={{ entry.old_she }} 等={{ entry.old_deng }} 呼={{ entry.old_hu }} 调={{ entry.old_diao }} 韵={{ entry.old_yun }} 纽={{ entry.old_niu }}</div>
+                <div><strong>中古音：</strong>摄={{ entry.mid_she }} 等={{ entry.mid_deng }} 呼={{ entry.mid_hu }} 调={{ entry.mid_diao }} 韵={{ entry.mid_yun }} 纽={{ entry.mid_niu }}</div>
+            </div>
+        </details>
+        {% endif %}
+        <div class="entry-actions">
+            <a href="{{ url_for('fill_record', entry_id=entry.id) }}" class="btn btn-primary">
+                补充方言数据
+            </a>
+            {% if current_user.is_reviewer %}
+            <a href="{{ url_for('edit_entry', entry_id=entry.id) }}" class="btn btn-outline btn-sm">
+                编辑词条
+            </a>
+            <form method="POST" action="{{ url_for('delete_entry', entry_id=entry.id) }}"
+                  style="display:inline;"
+                  onsubmit="return confirm('确定要删除词条「{{ entry.word }}」及其所有方言记录吗？此操作不可撤销。')">
+                <button type="submit" class="btn btn-sm btn-danger">删除词条</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if records_by_region %}
+        <div class="dialect-regions">
+            {% for region, records in records_by_region.items() %}
+            <div class="region-group">
+                <div class="region-header" onclick="toggleRegion(this)">
+                    <span class="region-name">{{ region }}</span>
+                    <span class="region-count">{{ records|length }}条记录</span>
+                    <span class="region-toggle">&#9660;</span>
+                </div>
+                <div class="region-body">
+                    {% for rec in records %}
+                    <div class="record-item">
+                        <table class="record-table">
+                            {% if rec.ipa %}
+                            <tr>
+                                <td class="record-label">国际音标</td>
+                                <td class="ipa-text">{{ rec.ipa }}</td>
+                            </tr>
+                            {% endif %}
+                            {% if rec.audio_file %}
+                            <tr>
+                                <td class="record-label">录音</td>
+                                <td>
+                                    <audio controls preload="none"
+                                           src="{{ url_for('serve_audio', filename=rec.audio_file) }}">
+                                        您的浏览器不支持音频播放。
+                                    </audio>
+                                </td>
+                            </tr>
+                            {% endif %}
+                        </table>
+                        {% if current_user.is_reviewer %}
+                        <div class="record-actions">
+                            <a href="{{ url_for('edit_record', record_id=rec.id) }}" class="btn btn-sm btn-outline">编辑</a>
+                            <form method="POST" action="{{ url_for('delete_record', record_id=rec.id) }}"
+                                  style="display:inline;"
+                                  onsubmit="return confirm('确定要删除「{{ rec.dialect_region }}」的这条方言记录吗？此操作不可撤销。')">
+                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                            </form>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- 导出按钮 -->
+        <div class="export-actions">
+            <a href="{{ url_for('export_csv', keyword=entry.word) }}" class="btn btn-outline">
+                导出 CSV
+            </a>
+            <a href="{{ url_for('export_pdf', keyword=entry.word) }}" class="btn btn-outline">
+                导出 PDF
+            </a>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <p>该词条暂无已审核的方言数据。</p>
+            <a href="{{ url_for('fill_record', entry_id=entry.id) }}" class="btn btn-primary">
+                我来补充数据
+            </a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleRegion(header) {
+    const body = header.nextElementSibling;
+    const toggle = header.querySelector('.region-toggle');
+    if (body.style.display === 'none') {
+        body.style.display = 'block';
+        toggle.innerHTML = '&#9650;';
+    } else {
+        body.style.display = 'none';
+        toggle.innerHTML = '&#9660;';
+    }
+}
+</script>
+{% endblock %}

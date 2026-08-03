@@ -1,0 +1,201 @@
+<!--
+============================================================================
+login.html — 用户登录页面
+============================================================================
+继承自 base.html，覆盖了 content 块。
+
+页面功能：
+  1. 账号密码登录（默认模式）
+  2. 手机验证码登录（点击切换）
+  3. 新用户注册链接
+
+双模式登录的实现：
+  并不是两个独立页面，而是在同一个页面中用 CSS 和 JS 切换显示。
+  默认显示账号密码登录的表单，点击"使用短信验证码登录"后，
+  隐藏密码输入框，显示验证码输入框。
+-->
+{% extends "base.html" %}
+{% block title %}登录 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <!-- 登录卡片 -->
+    <div class="auth-card">
+        <h1 class="auth-title">方言调查软件</h1>
+        <p class="auth-subtitle">武汉大学文学院</p>
+
+        <!--
+        ================================================================
+        登录表单
+        form 标签的 action="/login" method="POST" 表示：
+          提交时，浏览器会把表单数据打包发送到 /login 这个地址
+        ================================================================
+        -->
+        <form method="POST" action="{{ url_for('login') }}" class="auth-form">
+
+            <!-- ---------- 账号输入框 ---------- -->
+            <div class="form-group">
+                <label for="account" class="form-label">
+                    账号
+                </label>
+                <input
+                    type="text"
+                    id="account"
+                    name="account"
+                    class="form-input"
+                    placeholder="请输入账号"
+                    autocomplete="username"
+                    required
+                >
+            </div>
+
+            <!--
+            ---------- 密码输入框（账号密码登录模式） ----------
+            id="passwordGroup" 方便 JS 控制显示/隐藏
+            -->
+            <div class="form-group" id="passwordGroup">
+                <label for="password" class="form-label">
+                    密码
+                </label>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    class="form-input"
+                    placeholder="请输入密码"
+                    autocomplete="current-password"
+                >
+            </div>
+
+            <!--
+            ---------- 验证码输入框（短信验证码模式，默认隐藏） ----------
+            -->
+            <div class="form-group" id="smsGroup" style="display:none;">
+                <label for="sms_code" class="form-label">
+                    验证码
+                </label>
+                <div class="sms-row">
+                    <input
+                        type="text"
+                        id="sms_code"
+                        name="sms_code"
+                        class="form-input sms-input"
+                        placeholder="请输入短信验证码"
+                        maxlength="4"
+                    >
+                    <!-- 获取验证码按钮，带 60 秒冷却 -->
+                    <button type="button" id="sendSmsBtn" class="btn btn-sms" onclick="sendSmsCode()">
+                        获取验证码
+                    </button>
+                </div>
+            </div>
+
+            <!-- ---------- 记住我 ---------- -->
+            <div class="form-group form-check">
+                <input type="checkbox" id="remember" name="remember">
+                <label for="remember">记住登录状态</label>
+            </div>
+
+            <!-- ---------- 登录按钮 ---------- -->
+            <button type="submit" class="btn btn-primary btn-block">
+                登 录
+            </button>
+
+            <!--
+            ---------- 切换登录方式 ----------
+            点击后 JavaScript 切换密码框和验证码框的显示
+            -->
+            <div class="auth-switch">
+                <a href="javascript:void(0)" id="switchLoginMode" onclick="toggleLoginMode()">
+                    使用短信验证码登录
+                </a>
+            </div>
+
+            <!-- ---------- 新用户注册 ---------- -->
+            <div class="auth-link">
+                还没有账号？
+                <a href="{{ url_for('register') }}">新用户注册</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/**
+ * ========================================================================
+ * 登录模式切换逻辑
+ * ========================================================================
+ * 默认是"账号密码登录"，显示密码输入框，隐藏验证码输入框。
+ * 点击"使用短信验证码登录"后切换为验证码模式。
+ *
+ * 为什么手机验证码模式下也能输入账号？
+ *   因为用户可能同时注册了账号和手机号，输入账号后通过手机号收验证码。
+ *   实际场景中，"账号"输入框在验证码模式下可以改成"手机号"输入框。
+ *   MVP 阶段简化处理。
+ */
+let loginMode = 'password'; // 当前模式：'password' 或 'sms'
+
+function toggleLoginMode() {
+    const passwordGroup = document.getElementById('passwordGroup');
+    const smsGroup = document.getElementById('smsGroup');
+    const switchLink = document.getElementById('switchLoginMode');
+    const accountInput = document.getElementById('account');
+
+    if (loginMode === 'password') {
+        // 切换到短信验证码模式
+        loginMode = 'sms';
+        passwordGroup.style.display = 'none';
+        smsGroup.style.display = 'block';
+        switchLink.textContent = '使用账号密码登录';
+        accountInput.placeholder = '请输入手机号';
+        // 密码不是必填的
+        document.getElementById('password').required = false;
+    } else {
+        // 切换回账号密码模式
+        loginMode = 'password';
+        passwordGroup.style.display = 'block';
+        smsGroup.style.display = 'none';
+        switchLink.textContent = '使用短信验证码登录';
+        accountInput.placeholder = '请输入账号';
+        document.getElementById('password').required = true;
+    }
+}
+
+/**
+ * ========================================================================
+ * 发送短信验证码（MVP 阶段模拟）
+ * ========================================================================
+ * 真实场景下这里会调用第三方短信 API（如阿里云 SMS）。
+ * MVP 阶段我们弹出提示告诉用户验证码是 1234。
+ * 冷却时间设置为 60 秒，防止用户频繁点击。
+ */
+function sendSmsCode() {
+    const btn = document.getElementById('sendSmsBtn');
+    const phone = document.getElementById('account').value.trim();
+
+    if (!phone) {
+        alert('请先在账号框中输入手机号码。');
+        return;
+    }
+
+    // MVP 阶段：直接提示验证码
+    alert('（MVP模拟）验证码已发送到手机 ' + phone + '，验证码为：1234');
+
+    // 60 秒冷却逻辑
+    let countdown = 60;
+    btn.disabled = true;
+
+    const timer = setInterval(function() {
+        countdown--;
+        btn.textContent = countdown + '秒后重发';
+        if (countdown <= 0) {
+            clearInterval(timer);
+            btn.textContent = '获取验证码';
+            btn.disabled = false;
+        }
+    }, 1000); // 每 1000 毫秒（1秒）执行一次
+}
+</script>
+{% endblock %}

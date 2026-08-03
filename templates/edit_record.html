@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}编辑方言记录 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">编辑方言记录</h1>
+    <p class="form-hint">词条：<strong>{{ record.entry.word }}</strong></p>
+
+    <!-- 显示词条完整信息 -->
+    <div class="entry-info-card" style="margin-bottom:16px; padding:12px; background:#f8f9fa; border-radius:6px;">
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>声母：</strong>{{ record.entry.shengmu }}</span>
+            <span class="phonology-item"><strong>韵母：</strong>{{ record.entry.yunmu }}</span>
+            <span class="phonology-item"><strong>声调：</strong>{{ record.entry.shengdiao }}</span>
+        </div>
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>反切：</strong>{{ record.entry.fanqie_shang }}{{ record.entry.fanqie_xia }}</span>
+        </div>
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>上古音：</strong>摄={{ record.entry.old_she }} 等={{ record.entry.old_deng }} 呼={{ record.entry.old_hu }} 调={{ record.entry.old_diao }} 韵={{ record.entry.old_yun }} 纽={{ record.entry.old_niu }}</span>
+        </div>
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>中古音：</strong>摄={{ record.entry.mid_she }} 等={{ record.entry.mid_deng }} 呼={{ record.entry.mid_hu }} 调={{ record.entry.mid_diao }} 韵={{ record.entry.mid_yun }} 纽={{ record.entry.mid_niu }}</span>
+        </div>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="edit-form">
+        <div class="form-group">
+            <label for="dialect_region">方言区/方言点</label>
+            <input type="text" id="dialect_region" name="dialect_region"
+                   value="{{ record.dialect_region }}" required>
+        </div>
+
+        <div class="form-group">
+            <label for="ipa">国际音标（IPA）</label>
+            <input type="text" id="ipa" name="ipa" value="{{ record.ipa }}">
+        </div>
+
+        <div class="form-group">
+            <label for="audio_file">替换录音（可选）</label>
+            <input type="file" id="audio_file" name="audio_file"
+                   accept="audio/*">
+            {% if record.audio_file %}
+            <p class="form-hint">当前录音：
+                <audio controls preload="none"
+                       src="{{ url_for('serve_audio', filename=record.audio_file) }}"></audio>
+            </p>
+            {% endif %}
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">保存修改</button>
+            <a href="{{ url_for('entry_detail', entry_id=record.entry_id) }}" class="btn btn-outline">取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

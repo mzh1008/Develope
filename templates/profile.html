@@ -1,0 +1,80 @@
+<!--
+============================================================================
+profile.html — 个人信息页面
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}个人中心 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">个人中心</h1>
+
+    <!-- 个人信息卡片 -->
+    <div class="profile-card">
+        <h2>基本信息</h2>
+        <form method="POST" action="{{ url_for('profile') }}" class="profile-form">
+            <div class="form-group">
+                <label class="form-label">用户名</label>
+                <input type="text" name="username" class="form-input"
+                       value="{{ current_user.username }}">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">账号</label>
+                <input type="text" class="form-input" value="{{ current_user.account }}" disabled>
+                <span class="form-hint">账号不可修改</span>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">手机号码</label>
+                <input type="tel" name="phone" class="form-input"
+                       value="{{ current_user.phone }}" placeholder="未绑定">
+            </div>
+
+            <h3>修改密码</h3>
+            <div class="form-group">
+                <label class="form-label">旧密码</label>
+                <input type="password" name="old_password" class="form-input"
+                       placeholder="如需修改密码，请先输入旧密码">
+            </div>
+            <div class="form-group">
+                <label class="form-label">新密码</label>
+                <input type="password" name="new_password" class="form-input"
+                       placeholder="输入新密码">
+            </div>
+
+            <button type="submit" class="btn btn-primary">保存修改</button>
+        </form>
+    </div>
+
+    <!-- 贡献统计 -->
+    <div class="profile-card">
+        <h2>我的贡献</h2>
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-number">{{ my_entries }}</div>
+                <div class="stat-label">贡献词条数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">{{ my_records }}</div>
+                <div class="stat-label">提交记录数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">{{ current_user.points }}</div>
+                <div class="stat-label">总积分</div>
+            </div>
+        </div>
+
+        <div class="points-info">
+            <p><strong>积分规则：</strong></p>
+            <ul>
+                <li>贡献单字：1分/条</li>
+                <li>贡献短语：2分/条</li>
+                <li>贡献句子：3分/条</li>
+                <li>贡献长篇语料：5分/条</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,173 @@
+<!--
+============================================================================
+fill_record.html — 为词条补充方言数据
+============================================================================
+显示已有词条信息和已存在的方言数据，同时提供表单让用户补充新数据。
+-->
+{% extends "base.html" %}
+{% block title %}补充方言数据 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">补充方言数据</h1>
+
+    <!-- 词条信息 -->
+    <div class="entry-info-card">
+        <h2>{{ entry.word }}</h2>
+        <span class="entry-category-tag">
+            {% if entry.category == 'single_char' %}单字
+            {% elif entry.category == 'phrase' %}短语
+            {% elif entry.category == 'sentence' %}句子
+            {% elif entry.category == 'long_text' %}长篇语料
+            {% endif %}
+        </span>
+        {% if entry.shengmu or entry.yunmu or entry.shengdiao %}
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>声母：</strong>{{ entry.shengmu }}</span>
+            <span class="phonology-item"><strong>韵母：</strong>{{ entry.yunmu }}</span>
+            <span class="phonology-item"><strong>声调：</strong>{{ entry.shengdiao }}</span>
+        </div>
+        {% endif %}
+        {% if entry.category == 'single_char' %}
+        <div class="entry-phonology">
+            <span class="phonology-item"><strong>上古音：</strong>摄={{ entry.old_she }} 等={{ entry.old_deng }} 呼={{ entry.old_hu }} 调={{ entry.old_diao }} 韵={{ entry.old_yun }} 纽={{ entry.old_niu }}</span>
+            <span class="phonology-item"><strong>中古音：</strong>摄={{ entry.mid_she }} 等={{ entry.mid_deng }} 呼={{ entry.mid_hu }} 调={{ entry.mid_diao }} 韵={{ entry.mid_yun }} 纽={{ entry.mid_niu }}</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 已有数据展示 -->
+    {% if records_by_region %}
+    <div class="existing-data">
+        <h3>已有方言数据</h3>
+        {% for region, records in records_by_region.items() %}
+        <div class="region-group" style="margin-bottom:8px;">
+            <div class="region-header" style="cursor:default;">
+                <span>{{ region }}</span>
+                <span class="region-count">{{ records|length }}条记录</span>
+            </div>
+            <div class="region-body">
+                {% for rec in records %}
+                <div class="record-item" style="padding:4px 0;">
+                    {% if rec.ipa %}<span class="ipa-text">IPA: {{ rec.ipa }}</span>{% endif %}
+                    {% if rec.audio_file %}
+                    <audio controls preload="none"
+                           src="{{ url_for('serve_audio', filename=rec.audio_file) }}"
+                           style="height:28px;vertical-align:middle;"></audio>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <!-- 补充新数据的表单 -->   <div class="search-panel">
+        <h3>补充方言数据</h3>
+        <p class="form-hint">填写你知道的信息即可，只有方言区名称是必填的。</p>
+
+        <form method="POST" action="{{ url_for('collect') }}" enctype="multipart/form-data">
+            <input type="hidden" name="action" value="add_record">
+            <input type="hidden" name="entry_id" value="{{ entry.id }}">
+
+                        <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">声母</label>
+                    <input type="text" name="shengmu" class="form-input"
+                           value="{{ entry.shengmu }}" placeholder="如：w">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">韵母</label>
+                    <input type="text" name="yunmu" class="form-input"
+                           value="{{ entry.yunmu }}" placeholder="如：o">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">声调</label>
+                    <input type="text" name="shengdiao" class="form-input"
+                           value="{{ entry.shengdiao }}" placeholder="如：3">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">方言区 / 方言点 *</label>
+                <input type="text" name="dialect_region" class="form-input"
+                       placeholder="如：北京官话、粤语-广州话、闽语-潮汕话..." required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">
+                    国际音标（IPA）
+                    <button type="button" class="btn btn-sm btn-outline"
+                            onclick="toggleIpaKeyboard()">IPA键盘</button>
+                </label>
+                <input type="text" name="ipa" id="ipaInput" class="form-input"
+                       placeholder="如：i⁵⁵">
+                <div id="ipaKeyboard" class="ipa-keyboard" style="display:none;"></div>
+            </div>
+
+                    {% if entry.category == 'single_char' %}
+            <h4 style="margin:12px 0 4px;">上古音音韵地位</h4>
+            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">摄</label><input type="text" name="old_she" class="form-input" value="{{ entry.old_she }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">等</label><input type="text" name="old_deng" class="form-input" value="{{ entry.old_deng }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">呼</label><input type="text" name="old_hu" class="form-input" value="{{ entry.old_hu }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">调</label><input type="text" name="old_diao" class="form-input" value="{{ entry.old_diao }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">韵</label><input type="text" name="old_yun" class="form-input" value="{{ entry.old_yun }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">纽</label><input type="text" name="old_niu" class="form-input" value="{{ entry.old_niu }}"></div>
+            </div>
+            <h4 style="margin:12px 0 4px;">中古音音韵地位</h4>
+            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">摄</label><input type="text" name="mid_she" class="form-input" value="{{ entry.mid_she }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">等</label><input type="text" name="mid_deng" class="form-input" value="{{ entry.mid_deng }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">呼</label><input type="text" name="mid_hu" class="form-input" value="{{ entry.mid_hu }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">调</label><input type="text" name="mid_diao" class="form-input" value="{{ entry.mid_diao }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">韵</label><input type="text" name="mid_yun" class="form-input" value="{{ entry.mid_yun }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">纽</label><input type="text" name="mid_niu" class="form-input" value="{{ entry.mid_niu }}"></div>
+            </div>
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;"><label class="form-label">反切上字</label><input type="text" name="fanqie_shang" class="form-input" value="{{ entry.fanqie_shang }}" placeholder="如：居"></div>
+                <div class="form-group" style="flex:1;"><label class="form-label">反切下字</label><input type="text" name="fanqie_xia" class="form-input" value="{{ entry.fanqie_xia }}" placeholder="如：六"></div>
+            </div>
+        {% endif %}
+            <div class="form-group">
+                <label class="form-label">上传录音</label>
+                <input type="file" name="audio_file" class="form-input"
+                       accept="audio/*" capture>
+                <span class="form-hint">支持 wav / mp3 / m4a / ogg 格式</span>
+                <!--
+                浏览器录音按钮
+                原理：调用浏览器内置的 MediaRecorder API 直接录制音频，
+                不需要安装任何 App。录音完成后自动填入上方的文件选择框。
+                -->
+                <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+                    <button type="button" id="recordBtn" class="btn btn-outline btn-sm"
+                            onclick="toggleRecording()">开始录音</button>
+                    <span id="recordTimer" style="display:none; font-family:monospace;">00:00</span>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">
+                提交数据（等待审核）
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/** 切换方言区折叠展开 */
+function toggleRegion(header) {
+    const body = header.nextElementSibling;
+    const toggle = header.querySelector('.region-toggle');
+    if (body.style.display === 'none') {
+        body.style.display = 'block';
+        toggle.innerHTML = '&#9650;';
+    } else {
+        body.style.display = 'none';
+        toggle.innerHTML = '&#9660;';
+    }
+}
+</script>
+<script src="{{ url_for('static', filename='js/ipa_keyboard.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,115 @@
+<!--
+============================================================================
+search_ipa_results.html — 国际音标搜索结果页（同音字检索）
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}同音字检索结果 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">同音字检索结果</h1>
+    <p class="form-hint">
+        国际音标"<strong>{{ ipa_keyword }}</strong>"
+        | {{ '精准匹配' if match_mode == 'exact' else '模糊匹配' }}
+        | {{ '跨方言区' if search_scope == 'cross' else '指定方言区' }}
+    </p>
+
+    {% if records %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>词条</th>
+                        <th>类别</th>
+                        <th>方言区</th>
+                        <th>声母</th>
+                        <th>韵母</th>
+                        <th>声调</th>
+                        <th>反切上字</th>
+                        <th>反切下字</th>
+                        <th>国际音标</th>
+                        <th>上古-摄</th>
+                        <th>上古-等</th>
+                        <th>上古-呼</th>
+                        <th>上古-调</th>
+                        <th>上古-韵</th>
+                        <th>上古-纽</th>
+                        <th>中古-摄</th>
+                        <th>中古-等</th>
+                        <th>中古-呼</th>
+                        <th>中古-调</th>
+                        <th>中古-韵</th>
+                        <th>中古-纽</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in records %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('entry_detail', entry_id=rec.entry.id) }}">
+                                {{ rec.entry.word }}
+                            </a>
+                        </td>
+                        <td>
+                            {% if rec.entry.category == 'single_char' %}单字
+                            {% elif rec.entry.category == 'phrase' %}短语
+                            {% elif rec.entry.category == 'sentence' %}句子
+                            {% else %}长篇{% endif %}
+                        </td>
+                        <td>{{ rec.dialect_region }}</td>
+                        <td>{{ rec.entry.shengmu }}</td>
+                        <td>{{ rec.entry.yunmu }}</td>
+                        <td>{{ rec.entry.shengdiao }}</td>
+                        <td>{{ rec.entry.fanqie_shang }}</td>
+                        <td>{{ rec.entry.fanqie_xia }}</td>
+                        <td class="ipa-text">{{ rec.ipa }}</td>
+                        <td>{{ rec.entry.old_she }}</td>
+                        <td>{{ rec.entry.old_deng }}</td>
+                        <td>{{ rec.entry.old_hu }}</td>
+                        <td>{{ rec.entry.old_diao }}</td>
+                        <td>{{ rec.entry.old_yun }}</td>
+                        <td>{{ rec.entry.old_niu }}</td>
+                        <td>{{ rec.entry.mid_she }}</td>
+                        <td>{{ rec.entry.mid_deng }}</td>
+                        <td>{{ rec.entry.mid_hu }}</td>
+                        <td>{{ rec.entry.mid_diao }}</td>
+                        <td>{{ rec.entry.mid_yun }}</td>
+                        <td>{{ rec.entry.mid_niu }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        {% if pagination.pages > 1 %}
+        <div class="pagination">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('search_ipa', ipa=ipa_keyword, match_mode=match_mode, scope=search_scope, page=pagination.prev_num) }}"
+               class="btn btn-outline">&laquo; 上一页</a>
+            {% endif %}
+            <span class="page-info">{{ pagination.page }} / {{ pagination.pages }}</span>
+            {% if pagination.has_next %}
+            <a href="{{ url_for('search_ipa', ipa=ipa_keyword, match_mode=match_mode, scope=search_scope, page=pagination.next_num) }}"
+               class="btn btn-outline">下一页 &raquo;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- 导出 -->
+        <div class="export-actions">
+            <a href="{{ url_for('export_csv', keyword=ipa_keyword) }}" class="btn btn-outline">
+                导出 CSV
+            </a>
+            <a href="{{ url_for('export_pdf', keyword=ipa_keyword) }}" class="btn btn-outline">
+                导出 PDF
+            </a>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <p>未找到匹配的同音字记录。</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

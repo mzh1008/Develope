@@ -1,0 +1,121 @@
+<!--
+============================================================================
+search_results.html — 条目搜索结果页
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}搜索结果 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">搜索结果</h1>
+    <p class="form-hint">
+        搜索"<strong>{{ keyword }}</strong>"
+        {% if category %} | 类别：{{ category }}{% endif %}
+    </p>
+
+    {% if results %}
+        {% for item in results %}
+        <div class="result-card">
+            <div class="result-header">
+                <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}" class="result-word">
+                    {{ item.entry.word }}
+                </a>
+                <span class="entry-category-tag">
+                    {% if item.entry.category == 'single_char' %}单字
+                    {% elif item.entry.category == 'phrase' %}短语
+                    {% elif item.entry.category == 'sentence' %}句子
+                    {% elif item.entry.category == 'long_text' %}长篇语料
+                    {% endif %}
+                </span>
+                {% if item.entry.shengmu or item.entry.yunmu or item.entry.shengdiao %}
+                <div class="entry-phonology">
+                    <span class="phonology-item"><strong>声母：</strong>{{ item.entry.shengmu }}</span>
+                    <span class="phonology-item"><strong>韵母：</strong>{{ item.entry.yunmu }}</span>
+                    <span class="phonology-item"><strong>声调：</strong>{{ item.entry.shengdiao }}</span>
+                </div>
+                {% endif %}
+                {% if item.entry.category == 'single_char' %}
+                <div class="entry-phonology">
+                    <span class="phonology-item"><strong>上古音：</strong>摄={{ item.entry.old_she }} 等={{ item.entry.old_deng }} 呼={{ item.entry.old_hu }} 调={{ item.entry.old_diao }} 韵={{ item.entry.old_yun }} 纽={{ item.entry.old_niu }}</span>
+                    <span class="phonology-item"><strong>中古音：</strong>摄={{ item.entry.mid_she }} 等={{ item.entry.mid_deng }} 呼={{ item.entry.mid_hu }} 调={{ item.entry.mid_diao }} 韵={{ item.entry.mid_yun }} 纽={{ item.entry.mid_niu }}</span>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if item.records_by_region %}
+            <div class="result-body">
+                {% for region, records in item.records_by_region.items() %}
+                <div class="mini-region">
+                    <div class="mini-region-header" onclick="toggleMiniRegion(this)">
+                        <span>{{ region }}</span>
+                        <span class="region-count">{{ records|length }}条</span>
+                        <span class="region-toggle">&#9660;</span>
+                    </div>
+                    <div class="mini-region-body" style="display:none;">
+                        {% for rec in records %}
+                        <div class="mini-record">
+                            {% if rec.ipa %}<span class="ipa-text">IPA：{{ rec.ipa }}</span>{% endif %}
+                            {% if rec.audio_file %}
+                            <audio controls preload="none"
+                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="form-hint">暂无方言数据</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <!-- 分页导航 -->
+        {% if pagination.pages > 1 %}
+        <div class="pagination">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=pagination.prev_num) }}"
+               class="btn btn-outline">&laquo; 上一页</a>
+            {% endif %}
+            <span class="page-info">{{ pagination.page }} / {{ pagination.pages }}</span>
+            {% if pagination.has_next %}
+            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=pagination.next_num) }}"
+               class="btn btn-outline">下一页 &raquo;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- 导出 -->
+        <div class="export-actions">
+            <a href="{{ url_for('export_csv', keyword=keyword, category=category) }}" class="btn btn-outline">
+                导出 CSV
+            </a>
+            <a href="{{ url_for('export_pdf', keyword=keyword, category=category) }}" class="btn btn-outline">
+                导出 PDF
+            </a>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <p>未找到匹配结果，数据库建设中，感谢您的耐心等待。</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleMiniRegion(header) {
+    const body = header.nextElementSibling;
+    const toggle = header.querySelector('.region-toggle');
+    if (body.style.display === 'none') {
+        body.style.display = 'block';
+        toggle.innerHTML = '&#9650;';
+    } else {
+        body.style.display = 'none';
+        toggle.innerHTML = '&#9660;';
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,264 @@
+<!--
+============================================================================
+import_preview.html — 批量导入预览确认页
+============================================================================
+展示文件解析结果，让用户在确认导入前检查和选择。
+分为三个区域：新记录（绿）、重复（黄）、错误（红）。
+-->
+{% extends "base.html" %}
+{% block title %}导入预览 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">导入预览</h1>
+
+    <!-- 总览统计 -->
+    <div class="stats-row" style="margin-bottom:16px;">
+        <div class="stat-card" style="border-left-color: #1e7e34;">
+            <div class="stat-number">{{ new_records|length }}</div>
+            <div class="stat-label">新记录（将导入）</div>
+        </div>
+        <div class="stat-card" style="border-left-color: #ea8600;">
+            <div class="stat-number">{{ duplicates|length }}</div>
+            <div class="stat-label">重复记录（跳过）</div>
+        </div>
+        <div class="stat-card" style="border-left-color: #c5221f;">
+            <div class="stat-number">{{ errors|length }}</div>
+            <div class="stat-label">错误行（未导入）</div>
+        </div>
+    </div>
+
+    <!-- 新记录区 -->
+    {% if new_records %}
+    <div class="preview-section">
+        <h2 class="preview-new">新记录（{{ new_records|length }} 条）</h2>
+        <div class="preview-table-wrapper">
+            <table class="preview-table" id="newTable">
+                <thead>
+                    <tr>
+                        <th style="width:30px;">
+                            <input type="checkbox" id="selectAll" checked
+                                   onchange="toggleAll(this)">
+                        </th>
+                        <th>行号</th>
+                        <th>词条</th>
+                        <th>类别</th>
+                        <th>方言区</th>
+                        <th>声母</th>
+                        <th>韵母</th>
+                        <th>声调</th>
+                        <th>反切上字</th>
+                        <th>反切下字</th>
+                        <th>IPA</th>
+                        <th>上古-摄</th>
+                        <th>上古-等</th>
+                        <th>上古-呼</th>
+                        <th>上古-调</th>
+                        <th>上古-韵</th>
+                        <th>上古-纽</th>
+                        <th>中古-摄</th>
+                        <th>中古-等</th>
+                        <th>中古-呼</th>
+                        <th>中古-调</th>
+                        <th>中古-韵</th>
+                        <th>中古-纽</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in new_records %}
+                    <tr class="selectable selected" data-index="{{ loop.index0 }}"
+                        onclick="toggleRow(this)">
+                        <td><input type="checkbox" checked
+                                   onclick="event.stopPropagation(); updateSelection()"></td>
+                        <td>{{ rec.row_number }}</td>
+                        <td><strong>{{ rec.word }}</strong></td>
+                        <td>
+                            {% if rec.category == 'single_char' %}单字
+                            {% elif rec.category == 'phrase' %}短语
+                            {% elif rec.category == 'sentence' %}句子
+                            {% else %}长篇语料{% endif %}
+                        </td>
+                        <td>{{ rec.dialect_region }}</td>
+                        <td>{{ rec.shengmu }}</td>
+                        <td>{{ rec.yunmu }}</td>
+                        <td>{{ rec.shengdiao }}</td>
+                        <td>{{ rec.fanqie_shang }}</td>
+                        <td>{{ rec.fanqie_xia }}</td>
+                        <td class="ipa-text">{{ rec.ipa }}</td>
+                        <td>{{ rec.old_she }}</td>
+                        <td>{{ rec.old_deng }}</td>
+                        <td>{{ rec.old_hu }}</td>
+                        <td>{{ rec.old_diao }}</td>
+                        <td>{{ rec.old_yun }}</td>
+                        <td>{{ rec.old_niu }}</td>
+                        <td>{{ rec.mid_she }}</td>
+                        <td>{{ rec.mid_deng }}</td>
+                        <td>{{ rec.mid_hu }}</td>
+                        <td>{{ rec.mid_diao }}</td>
+                        <td>{{ rec.mid_yun }}</td>
+                        <td>{{ rec.mid_niu }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 重复记录区 -->
+    {% if duplicates %}
+    <div class="preview-section">
+        <h2 class="preview-duplicate">重复记录（{{ duplicates|length }} 条，自动跳过）</h2>
+        <div class="preview-table-wrapper">
+            <table class="preview-table">
+                <thead>
+                    <tr>
+                        <th>行号</th>
+                        <th>词条</th>
+                        <th>类别</th>
+                        <th>方言区</th>
+                        <th>拼音</th>
+                        <th>IPA</th>
+                        <th>数据库中状态</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in duplicates %}
+                    <tr style="background-color:#fef7e0;">
+                        <td>{{ rec.row_number }}</td>
+                        <td><strong>{{ rec.word }}</strong></td>
+                        <td>
+                            {% if rec.category == 'single_char' %}单字
+                            {% elif rec.category == 'phrase' %}短语
+                            {% elif rec.category == 'sentence' %}句子
+                            {% else %}长篇语料{% endif %}
+                        </td>
+                        <td>{{ rec.dialect_region }}</td>
+                        <td>{{ rec.shengmu }}</td>
+                        <td>{{ rec.yunmu }}</td>
+                        <td>{{ rec.shengdiao }}</td>
+                        <td class="ipa-text">{{ rec.ipa }}</td>
+                        <td>
+                            {% if rec.existing_status == 'approved' %}已通过
+                            {% elif rec.existing_status == 'pending' %}待审核
+                            {% else %}已拒绝{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 错误行区 -->
+    {% if errors %}
+    <div class="preview-section">
+        <h2 class="preview-error">错误行（{{ errors|length }} 条，需修正后重新上传）</h2>
+        <div class="preview-table-wrapper">
+            <table class="preview-table">
+                <thead>
+                    <tr>
+                        <th>行号</th>
+                        <th>词条</th>
+                        <th>错误信息</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for err in errors %}
+                    <tr style="background-color:#fce8e6;">
+                        <td>{{ err.row_number }}</td>
+                        <td>{{ err.word if err.word else '(空)' }}</td>
+                        <td style="color:#c5221f;">{{ err.error }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 确认按钮 -->
+    {% if new_records %}
+    <form method="POST" action="{{ url_for('import_confirm', batch_id=batch_id) }}"
+          id="confirmForm" style="text-align:center; margin-top:20px;">
+        <input type="hidden" name="selected_indices" id="selectedIndices"
+               value="{{ range(new_records|length)|join(',') }}">
+        <button type="submit" class="btn btn-primary" style="padding:12px 40px; font-size:1rem;">
+            确认导入 <span id="importCount">{{ new_records|length }}</span> 条新记录
+        </button>
+    </form>
+    {% elif not new_records and not errors %}
+    <div class="empty-state">
+        <p>文件中的所有词条都已存在于数据库中，无需导入。</p>
+        <a href="{{ url_for('import_data') }}" class="btn btn-outline">重新上传</a>
+    </div>
+    {% else %}
+    <div style="text-align:center; margin-top:20px;">
+        <p style="color:var(--danger);">存在错误行，请修正后重新上传。</p>
+        <a href="{{ url_for('import_data') }}" class="btn btn-outline">重新上传</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/**
+ * 全选 / 取消全选
+ * 点击表头的复选框时，切换所有行的选中状态
+ */
+function toggleAll(checkbox) {
+    var table = document.getElementById('newTable');
+    if (!table) return;
+    var rows = table.querySelectorAll('tbody tr.selectable');
+    var checked = checkbox.checked;
+    rows.forEach(function(row) {
+        var cb = row.querySelector('input[type="checkbox"]');
+        if (cb) cb.checked = checked;
+        if (checked) {
+            row.classList.add('selected');
+        } else {
+            row.classList.remove('selected');
+        }
+    });
+    updateSelection();
+}
+
+/**
+ * 点击行切换选中状态
+ */
+function toggleRow(row) {
+    var cb = row.querySelector('input[type="checkbox"]');
+    if (cb) {
+        cb.checked = !cb.checked;
+        if (cb.checked) {
+            row.classList.add('selected');
+        } else {
+            row.classList.remove('selected');
+        }
+    }
+    updateSelection();
+}
+
+/**
+ * 更新隐藏字段中选中的索引列表
+ * 同时更新确认按钮上的数字
+ */
+function updateSelection() {
+    var table = document.getElementById('newTable');
+    if (!table) return;
+    var rows = table.querySelectorAll('tbody tr.selectable');
+    var indices = [];
+    rows.forEach(function(row) {
+        var cb = row.querySelector('input[type="checkbox"]');
+        if (cb && cb.checked) {
+            indices.push(row.getAttribute('data-index'));
+        }
+    });
+    document.getElementById('selectedIndices').value = indices.join(',');
+    var countEl = document.getElementById('importCount');
+    if (countEl) countEl.textContent = indices.length;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,73 @@
+<!--
+============================================================================
+index.html — 主页面（登录后看到的首页）
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}首页 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="home-container">
+    <!-- 欢迎区域 -->
+    <div class="welcome-section">
+        <h1>你好，{{ current_user.username }}！</h1>
+        <p>欢迎使用方言调查系统</p>
+    </div>
+
+    <!-- 统计数据卡片 -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-number">{{ stats.entry_count }}</div>
+            <div class="stat-label">已收录词条</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ stats.user_count }}</div>
+            <div class="stat-label">注册用户</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ stats.pending_count }}</div>
+            <div class="stat-label">待审核</div>
+        </div>
+    </div>
+
+    <!-- 主要操作入口 -->
+    <div class="action-grid">
+        <!-- 我要查询 -->
+        <a href="{{ url_for('search') }}" class="action-card">
+            <div class="action-icon">&#128269;</div>
+            <h2>我要查询</h2>
+            <p>搜索方言语料库，按词条或国际音标查找方言读音</p>
+        </a>
+
+        <!-- 我要采集 -->
+        <a href="{{ url_for('collect') }}" class="action-card">
+            <div class="action-icon">&#127908;</div>
+            <h2>我要采集</h2>
+            <p>录入新的方言数据，上传录音，为语料库添砖加瓦</p>
+        </a>
+
+        <!-- 个人中心 -->
+        <a href="{{ url_for('profile') }}" class="action-card">
+            <div class="action-icon">&#128100;</div>
+            <h2>个人中心</h2>
+            <p>查看和修改个人信息，了解自己的贡献统计</p>
+        </a>
+
+        <!-- 审核后台（仅审核员可见） -->
+        {% if current_user.is_reviewer %}
+        <a href="{{ url_for('review_dashboard') }}" class="action-card action-card-review">
+            <div class="action-icon">&#9989;</div>
+            <h2>审核后台</h2>
+            <p>审核用户提交的方言数据，管理语料库质量</p>
+        </a>
+        {% endif %}
+    </div>
+
+    <!-- 积分信息 -->
+    <div class="points-banner">
+        <span class="points-icon">&#9733;</span>
+        当前积分：<strong>{{ current_user.points }}</strong> 分
+        <span class="points-hint">（每贡献一个词条可获得相应积分）</span>
+    </div>
+</div>
+{% endblock %}

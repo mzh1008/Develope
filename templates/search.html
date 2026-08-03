@@ -1,0 +1,209 @@
+<!--
+============================================================================
+search.html — 搜索主页面
+============================================================================
+提供两种搜索模式供用户选择，是查询系统的入口。
+-->
+{% extends "base.html" %}
+{% block title %}查询 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">方言数据查询</h1>
+
+    <!-- 搜索模式选择 -->
+    <div class="search-tabs">
+        <a href="{{ url_for('search', mode='entry') }}"
+           class="search-tab {% if search_mode == 'entry' %}active{% endif %}">
+            按词条搜索
+        </a>
+        <a href="{{ url_for('search', mode='ipa') }}"
+           class="search-tab {% if search_mode == 'ipa' %}active{% endif %}">
+            按国际音标搜索
+        </a>
+    </div>
+
+    {% if search_mode == 'entry' %}
+    <!-- ================================================================
+    模式一：条目搜索
+    ================================================================ -->
+    <div class="search-panel">
+        <form action="{{ url_for('search_entry') }}" method="GET" class="search-form">
+            <!-- 类别选择 -->
+            <div class="form-group">
+                <label class="form-label">选择词条类别</label>
+                <div class="radio-group">
+                    <label class="radio-item">
+                        <input type="radio" name="category" value=""> 全部
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="category" value="single_char"> 单字
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="category" value="phrase"> 短语
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="category" value="sentence"> 句子
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="category" value="long_text"> 长篇语料
+                    </label>
+                </div>
+            </div>
+
+            <!-- 搜索输入 -->
+            <div class="form-group">
+                <label for="keyword" class="form-label">输入要搜索的内容</label>
+                <div class="search-input-row">
+                    <input type="text" id="keyword" name="keyword" class="form-input"
+                           placeholder="输入单字、词语或句子...">
+                    <button type="submit" class="btn btn-primary">搜索</button>
+                </div>
+            </div>
+
+            <!-- 方言区筛选（可选） -->
+            <div class="form-group">
+                <label for="dialect" class="form-label">按方言区筛选（可选）</label>
+                <input type="text" id="dialect" name="dialect" class="form-input"
+                       placeholder="如：北京官话、粤语-广州话...">
+            </div>
+        </form>
+    </div>
+
+    {% else %}
+    <!-- ================================================================
+    模式二：国际音标搜索
+    用于研究同音字：输入一个国际音标，找出所有读这个音的字
+    ================================================================ -->
+    <div class="search-panel">
+        <form action="{{ url_for('search_ipa') }}" method="GET" class="search-form">
+            <!-- IPA 输入区域 -->
+            <div class="form-group">
+                <label class="form-label">输入国际音标</label>
+                <div class="ipa-input-row">
+                    <input type="text" id="ipaKeyword" name="ipa" class="form-input"
+                           placeholder="如：i⁵⁵、aŋ、ɕi...">
+                    <!--
+                    IPA 键盘按钮：点击后弹出 IPA 符号选择面板
+                    这个面板用 JavaScript 实现，定义在 ipa_keyboard.js 中
+                    -->
+                    <button type="button" class="btn btn-outline" onclick="toggleIpaKeyboard()">
+                        IPA键盘
+                    </button>
+                </div>
+                <!-- IPA 键盘面板（默认隐藏） -->
+                <div id="ipaKeyboard" class="ipa-keyboard" style="display:none;"></div>
+            </div>
+
+            <!-- 匹配模式 -->
+            <div class="form-group">
+                <label class="form-label">匹配模式</label>
+                <div class="radio-group">
+                    <label class="radio-item">
+                        <input type="radio" name="match_mode" value="fuzzy" checked> 模糊匹配
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="match_mode" value="exact"> 精准匹配
+                    </label>
+                </div>
+            </div>
+
+            <!-- 搜索范围 -->
+            <div class="form-group">
+                <label class="form-label">搜索范围</label>
+                <div class="radio-group">
+                    <label class="radio-item">
+                        <input type="radio" name="scope" value="cross" checked
+                               onchange="document.getElementById('regionSelect').style.display='none'">
+                        跨方言区检索
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="scope" value="same_region"
+                               onchange="document.getElementById('regionSelect').style.display='block'">
+                        指定方言区检索
+                    </label>
+                </div>
+            </div>
+
+            <!-- 方言区选择（默认隐藏，选了"指定方言区"后才显示） -->
+            <div id="regionSelect" class="form-group" style="display:none;">
+                <label class="form-label">选择方言区（可多选）</label>
+                <div class="checkbox-group" id="regionCheckboxes">
+                    <!-- 方言区列表通过 JS 动态加载 -->
+                    <p class="form-hint">加载中...</p>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">搜索同音字</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<!--
+  IPA 键盘功能在 ipa_keyboard.js 中定义，
+  方言区列表通过 AJAX 动态获取。
+-->
+<script src="{{ url_for('static', filename='js/ipa_keyboard.js') }}"></script>
+<script>
+/**
+ * 动态加载方言区复选框列表
+ *
+ * 原理：
+ *   页面加载完成后，通过 fetch() 向后端 /api/regions 发送请求，
+ *   获取所有已审核的方言区名称，然后动态生成复选框。
+ *   这样方言区列表始终和数据库同步，不需要手动维护。
+ *
+ * fetch() 是现代浏览器内置的 HTTP 请求方法，
+ * 比老式的 XMLHttpRequest 更简洁。
+ */
+document.addEventListener('DOMContentLoaded', function() {
+    var container = document.getElementById('regionCheckboxes');
+    if (!container) return;
+
+    fetch('/api/regions')
+        .then(function(response) {
+            // response.json() 把服务器返回的 JSON 字符串转为 JavaScript 对象
+            return response.json();
+        })
+        .then(function(regions) {
+            if (regions.length === 0) {
+                container.innerHTML = '<p class="form-hint">暂无已审核的方言数据</p>';
+                return;
+            }
+            var html = '';
+            regions.forEach(function(region) {
+                // escapeHtml 防止方言区名称中的特殊字符破坏 HTML
+                html += '<label class="radio-item" style="margin-bottom:4px;">';
+                html += '<input type="checkbox" name="regions" value="' +
+                        escapeHtml(region) + '"> ';
+                html += escapeHtml(region);
+                html += '</label>';
+            });
+            container.innerHTML = html;
+        })
+        .catch(function(error) {
+            container.innerHTML =
+                '<p class="form-hint" style="color:var(--danger);">加载失败，请刷新重试</p>';
+            console.error('加载方言区列表失败：', error);
+        });
+});
+
+/**
+ * 对 HTML 敏感字符进行转义（防止 XSS 攻击）
+ * 与 ipa_keyboard.js 中的同名函数功能一致
+ */
+function escapeHtml(text) {
+    var map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    return text.replace(/[&<>"']/g, function(char) { return map[char]; });
+}
+</script>
+{% endblock %}

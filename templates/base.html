@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!--
+============================================================================
+base.html — 基础模板（所有页面的"骨架"）
+============================================================================
+在 Web 开发中，我们不会让每个页面都写一套完整的 HTML。
+而是先写一个"基础模板"（base template），把公共部分放进去，
+其他页面"继承"这个基础模板，只替换不同的内容。
+
+这就好比：
+  base.html 是"信纸模板"（抬头、页脚、格式都一样）
+  其他页面只在"正文区域"填入不同内容
+
+这种机制叫"模板继承"（Template Inheritance），
+通过 Jinja2 的 "block" 和 "endblock" 标签语法实现。
+-->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <!--
+    viewport（视口）meta 标签很重要！
+    它告诉移动端浏览器"以设备的实际宽度来显示页面"。
+    没有这一行，手机浏览器会以为这是一个给电脑看的网页，
+    然后把整个页面缩小成蚂蚁大小，用户需要双指放大才能看清。
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}方言调查软件{% endblock %}</title>
+
+    <!-- 引入外部 CSS 和 JS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <!--
+    ========================================================================
+    导航栏
+    ========================================================================
+    使用 <nav> 标签表示导航区域（语义化 HTML）。
+
+    导航栏的显示逻辑：
+      - 如果用户已登录 → 显示完整菜单（首页、查询、采集、个人中心等）
+      - 如果用户未登录 → 只显示标题
+    -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="{{ url_for('index') }}" class="nav-brand">方言调查软件</a>
+
+            {% if current_user.is_authenticated %}
+            <!--
+            汉堡菜单按钮：在小屏幕上（手机），菜单会折叠，
+            点击这个按钮展开/收起菜单。
+            -->
+            <button class="nav-toggle" id="navToggle" aria-label="展开菜单">
+                <span></span><span></span><span></span>
+            </button>
+
+            <div class="nav-menu" id="navMenu">
+                <a href="{{ url_for('index') }}">首页</a>
+                <a href="{{ url_for('search') }}">查询</a>
+                <a href="{{ url_for('collect') }}">采集</a>
+                <a href="{{ url_for('import_data') }}">导入</a>
+                <a href="{{ url_for('profile') }}">个人中心</a>
+                {% if current_user.is_reviewer %}
+                <a href="{{ url_for('review_dashboard') }}" class="nav-review">审核后台</a>
+                <a href="{{ url_for('correction') }}" class="nav-review">数据修正</a>
+                {% endif %}
+                <a href="{{ url_for('logout') }}" class="nav-logout">退出</a>
+            </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!--
+    ========================================================================
+    主内容区域
+    ========================================================================
+    每个子页面通过 "content" block 来填充这里的内容。
+    -->
+    <main class="main-container">
+        <!--
+        ====================================================================
+        闪现消息（Flash Messages）
+        ====================================================================
+        Flask 的 flash() 函数可以向用户展示一次性提示信息。
+        这些消息会在下次页面加载时显示，显示一次后就消失。
+
+        比如：
+          - 注册成功时显示绿色提示："注册成功！"
+          - 登录失败时显示红色警告："账号或密码不正确。"
+          - 数据提交成功时显示蓝色信息："等待审核通过..."
+
+        实现原理：
+          get_flashed_messages(with_categories=true) 获取所有待显示的消息，
+          每条消息有一个类别（success/danger/info/warning），
+          我们用这个类别来决定消息框的颜色。
+        -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="flash-container">
+                {% for category, message in messages %}
+                <div class="flash-message flash-{{ category }}">
+                    <!-- 关闭按钮，点击后隐藏这条消息 -->
+                    <button class="flash-close" onclick="this.parentElement.style.display='none'">&times;</button>
+                    {{ message }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endwith %}
+
+        <!-- ============================================================
+        这里是子页面的内容插入点
+        每个继承 base.html 的页面都会覆盖这个 block
+        ============================================================= -->
+        {% block content %}{% endblock %}
+    </main>
+
+    <!--
+    ========================================================================
+    页脚
+    ========================================================================
+    -->
+    <footer class="footer">
+        <p>&copy; 2026 武汉大学文学院方言调查项目组</p>
+    </footer>
+
+    <!--
+    引入页面底部的 JavaScript。
+    放在底部是因为：浏览器是先解析 HTML 再下载 JS，
+    如果 JS 放在头部，会阻塞页面渲染，用户会看到白屏。
+    放在底部可以让页面先显示出来，再加载交互功能。
+    -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

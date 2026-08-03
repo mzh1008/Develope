@@ -1,0 +1,163 @@
+<!--
+============================================================================
+collect.html — 数据采集主页面
+============================================================================
+用户在此搜索或创建词条，然后补充方言数据。
+
+工作流程：
+  1. 选择词条类型 → 输入词条名 → 点击搜索
+  2. 系统显示匹配结果，用户选择已有词条或创建新词条
+  3. 跳转到 fill_record.html 填写方言数据
+-->
+{% extends "base.html" %}
+{% block title %}采集 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">数据采集</h1>
+    <p class="page-desc">搜索已有词条并补充方言数据，或创建全新词条。</p>
+
+    <!-- 搜索已有词条 -->
+    <div class="search-panel">
+        <h2>第一步：搜索词条</h2>
+        <div class="form-group">
+            <label class="form-label">选择词条类型</label>
+            <div class="radio-group" id="collectCategoryGroup">
+                <label class="radio-item">
+                    <input type="radio" name="collect_category" value="single_char" checked> 单字
+                </label>
+                <label class="radio-item">
+                    <input type="radio" name="collect_category" value="phrase"> 短语
+                </label>
+                <label class="radio-item">
+                    <input type="radio" name="collect_category" value="sentence"> 句子
+                </label>
+                <label class="radio-item">
+                    <input type="radio" name="collect_category" value="long_text"> 长篇语料
+                </label>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="collectKeyword" class="form-label">输入词条内容</label>
+            <div class="search-input-row">
+                <input type="text" id="collectKeyword" class="form-input"
+                       placeholder="输入单字、词语或句子...">
+                <button type="button" class="btn btn-primary" onclick="searchEntries()">
+                    搜索
+                </button>
+            </div>
+        </div>
+
+        <!-- 搜索结果（AJAX 动态填充） -->
+        <div id="collectSearchResults" class="collect-results"></div>
+    </div>
+
+    <!-- 创建新词条（如果搜不到） -->
+    <div class="search-panel" id="createNewPanel" style="display:none;">
+        <h2>没有找到？创建新词条</h2>
+        <p>如果数据库中还没有该词条，您可以创建一个新的，然后再补充方言数据。</p>
+        <form method="POST" action="{{ url_for('collect') }}" class="search-form">
+            <input type="hidden" name="action" value="create_entry">
+            <input type="hidden" name="category" id="newEntryCategory" value="single_char">
+
+            <div class="form-group">
+                <label for="newWord" class="form-label">词条内容</label>
+                <input type="text" id="newWord" name="word" class="form-input"
+                       placeholder="请输入词条内容" required>
+            </div>
+
+            <button type="submit" class="btn btn-success btn-block">
+                创建词条并补充方言数据
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/**
+ * ========================================================================
+ * AJAX 搜索词条
+ * ========================================================================
+ * 用户输入词条名后，不刷新页面，通过 AJAX 异步请求后端搜索，
+ * 将结果动态渲染在页面上。
+ */
+function searchEntries() {
+    const keyword = document.getElementById('collectKeyword').value.trim();
+    const category = document.querySelector('input[name="collect_category"]:checked').value;
+    const resultsDiv = document.getElementById('collectSearchResults');
+    const createPanel = document.getElementById('createNewPanel');
+
+    if (!keyword) {
+        resultsDiv.innerHTML = '<p class="form-hint">请输入要搜索的词条内容。</p>';
+        createPanel.style.display = 'none';
+        return;
+    }
+
+    resultsDiv.innerHTML = '<p class="form-hint">搜索中...</p>';
+
+    // fetch() 是现代浏览器内置的 AJAX 请求方法
+    // 它返回一个 Promise（承诺），表示"我答应会在未来某个时间给你结果"
+    fetch(`/collect/search_entry?keyword=${encodeURIComponent(keyword)}&category=${encodeURIComponent(category)}`)
+        .then(response => response.json())  // 把服务器返回的文本解析为 JSON
+        .then(entries => {
+            if (entries.length === 0) {
+                resultsDiv.innerHTML = '<p class="form-hint">未找到匹配的词条。</p>';
+                // 自动填充新词条的类别
+                document.getElementById('newEntryCategory').value = category;
+                document.getElementById('newWord').value = keyword;
+                createPanel.style.display = 'block';
+                return;
+            }
+
+            // 构建结果列表
+            let html = '<ul class="entry-result-list">';
+            entries.forEach(entry => {
+                html += `
+                    <li class="entry-result-item">
+                        <span class="entry-word">${entry.word}</span>
+                        <span class="entry-category-tag">${categoryLabel(entry.category)}</span>
+                        <a href="/collect/fill/${entry.id}" class="btn btn-sm btn-primary">
+                            补充数据
+                        </a>
+                    </li>
+                `;
+            });
+            html += '</ul>';
+            resultsDiv.innerHTML = html;
+
+            // 查到结果时不显示创建面板
+            createPanel.style.display = 'none';
+        })
+        .catch(error => {
+            resultsDiv.innerHTML = '<p class="form-hint" style="color:red;">搜索失败，请重试。</p>';
+            console.error('搜索出错：', error);
+        });
+}
+
+/** 类别代码转中文标签 */
+function categoryLabel(cat) {
+    const map = {
+        'single_char': '单字',
+        'phrase': '短语',
+        'sentence': '句子',
+        'long_text': '长篇语料'
+    };
+    return map[cat] || cat;
+}
+
+// 页面加载时，监听类别选择变化，自动更新新词条表单中的类别
+document.addEventListener('DOMContentLoaded', function() {
+    const radios = document.querySelectorAll('input[name="collect_category"]');
+    radios.forEach(radio => {
+        radio.addEventListener('change', function() {
+            document.getElementById('newEntryCategory').value = this.value;
+            // 重新搜索
+            searchEntries();
+        });
+    });
+});
+</script>
+{% endblock %}

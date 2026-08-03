@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}编辑词条 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">编辑词条</h1>
+
+    <form method="POST" enctype="multipart/form-data" class="edit-form">
+        <!-- ================================================================
+        词条基本信息
+        ================================================================ -->
+        <div class="edit-section">
+            <h2 class="edit-section-title">词条信息</h2>
+            <div class="form-group">
+                <label for="word">词条内容</label>
+                <input type="text" id="word" name="word" value="{{ entry.word }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="category">类别</label>
+                <select id="category" name="category" required>
+                    <option value="single_char" {% if entry.category == 'single_char' %}selected{% endif %}>单字</option>
+                    <option value="phrase" {% if entry.category == 'phrase' %}selected{% endif %}>短语</option>
+                    <option value="sentence" {% if entry.category == 'sentence' %}selected{% endif %}>句子</option>
+                    <option value="long_text" {% if entry.category == 'long_text' %}selected{% endif %}>长篇语料</option>
+                </select>
+            </div>
+
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;">
+                    <label for="shengmu">声母</label>
+                    <input type="text" id="shengmu" name="shengmu"
+                           value="{{ entry.shengmu }}" placeholder="如：w">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label for="yunmu">韵母</label>
+                    <input type="text" id="yunmu" name="yunmu"
+                           value="{{ entry.yunmu }}" placeholder="如：o">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label for="shengdiao">声调</label>
+                    <input type="text" id="shengdiao" name="shengdiao"
+                           value="{{ entry.shengdiao }}" placeholder="如：3">
+                </div>
+            </div>
+
+            {% if entry.category == 'single_char' %}
+            <h3 style="margin-top:20px;">上古音音韵地位</h3>
+            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <div class="form-group" style="flex:1;min-width:60px;"><label>摄</label><input type="text" name="old_she" value="{{ entry.old_she }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>等</label><input type="text" name="old_deng" value="{{ entry.old_deng }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>呼</label><input type="text" name="old_hu" value="{{ entry.old_hu }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>调</label><input type="text" name="old_diao" value="{{ entry.old_diao }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>韵</label><input type="text" name="old_yun" value="{{ entry.old_yun }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>纽</label><input type="text" name="old_niu" value="{{ entry.old_niu }}"></div>
+            </div>
+
+            <h3 style="margin-top:20px;">中古音音韵地位</h3>
+            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <div class="form-group" style="flex:1;min-width:60px;"><label>摄</label><input type="text" name="mid_she" value="{{ entry.mid_she }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>等</label><input type="text" name="mid_deng" value="{{ entry.mid_deng }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>呼</label><input type="text" name="mid_hu" value="{{ entry.mid_hu }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>调</label><input type="text" name="mid_diao" value="{{ entry.mid_diao }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>韵</label><input type="text" name="mid_yun" value="{{ entry.mid_yun }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label>纽</label><input type="text" name="mid_niu" value="{{ entry.mid_niu }}"></div>
+            </div>
+
+            <h3 style="margin-top:20px;">反切</h3>
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;"><label>反切上字</label><input type="text" name="fanqie_shang" value="{{ entry.fanqie_shang }}" placeholder="如：居"></div>
+                <div class="form-group" style="flex:1;"><label>反切下字</label><input type="text" name="fanqie_xia" value="{{ entry.fanqie_xia }}" placeholder="如：六"></div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- ================================================================
+        方言记录
+        ================================================================ -->
+        <div class="edit-section">
+            <h2 class="edit-section-title">方言记录（{{ records|length }}条）</h2>
+            {% if records %}
+                {% for rec in records %}
+                <div class="record-edit-card">
+                    <div class="record-edit-header">
+                        <span class="record-edit-label">记录 #{{ loop.index }}</span>
+                        <span class="record-status-tag {% if rec.status == 'approved' %}status-approved{% elif rec.status == 'pending' %}status-pending{% else %}status-rejected{% endif %}">
+                            {% if rec.status == 'approved' %}已通过
+                            {% elif rec.status == 'pending' %}待审核
+                            {% else %}已拒绝{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="form-group">
+                        <label>方言区 / 方言点</label>
+                        <input type="text" name="record_{{ rec.id }}_dialect_region"
+                               value="{{ rec.dialect_region }}">
+                    </div>
+
+                    <div class="form-group">
+                        <label>国际音标（IPA）</label>
+                        <input type="text" name="record_{{ rec.id }}_ipa"
+                               value="{{ rec.ipa }}">
+                    </div>
+
+                    <div class="form-group">
+                        <label>替换录音（可选）</label>
+                        <input type="file" name="record_{{ rec.id }}_audio_file"
+                               accept="audio/*">
+                        {% if rec.audio_file %}
+                        <div class="current-audio">
+                            <span>当前录音：</span>
+                            <audio controls preload="none"
+                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="record-edit-actions">
+                        <button type="submit"
+                                formaction="{{ url_for('delete_record', record_id=rec.id) }}"
+                                class="btn btn-sm btn-danger"
+                                onclick="return confirm('确定要删除「{{ rec.dialect_region }}」的这条方言记录吗？此操作不可撤销。')">
+                            删除此记录
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="form-hint">该词条下暂无方言记录。</p>
+            {% endif %}
+        </div>
+
+        <!-- ================================================================
+        提交按钮
+        ================================================================ -->
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">保存所有修改</button>
+            <a href="{{ url_for('entry_detail', entry_id=entry.id) }}" class="btn btn-outline">取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

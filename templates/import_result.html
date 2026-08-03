@@ -1,0 +1,40 @@
+<!--
+============================================================================
+import_result.html — 批量导入结果页
+============================================================================
+导入完成后展示成功/跳过的条数统计。
+-->
+{% extends "base.html" %}
+{% block title %}导入完成 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">导入完成</h1>
+
+    <div class="stats-row">
+        <div class="stat-card" style="border-left-color: #1e7e34;">
+            <div class="stat-number">{{ success_count }}</div>
+            <div class="stat-label">成功导入</div>
+        </div>
+        <div class="stat-card" style="border-left-color: #ea8600;">
+            <div class="stat-number">{{ skip_count }}</div>
+            <div class="stat-label">跳过</div>
+        </div>
+    </div>
+
+    <p style="text-align:center; color:var(--text-secondary); margin:16px 0;">
+        所有导入的数据已进入审核队列，审核通过后才能在搜索中查到。
+    </p>
+
+    <div class="action-grid" style="max-width:400px; margin:0 auto;">
+        <a href="{{ url_for('import_data') }}" class="action-card">
+            <h2>继续导入</h2>
+            <p>上传另一个文件</p>
+        </a>
+        <a href="{{ url_for('index') }}" class="action-card">
+            <h2>返回首页</h2>
+            <p>回到主页面</p>
+        </a>
+    </div>
+</div>
+{% endblock %}
