@@ -28,6 +28,13 @@ search_results.html — 条目搜索结果页
                     {% elif item.entry.category == 'long_text' %}长篇语料
                     {% endif %}
                 </span>
+                <a href="{{ url_for('apply_modify_page', entry_id=item.entry.id) }}"
+                   class="btn btn-sm btn-outline" style="margin-left:8px;">数据有问题/我要修改</a>
+                {% if item.entry.pinyin %}
+                <div class="entry-phonology">
+                    <span class="phonology-item"><strong>拼音：</strong>{{ item.entry.pinyin }}</span>
+                </div>
+                {% endif %}
                 {% if item.entry.shengmu or item.entry.yunmu or item.entry.shengdiao %}
                 <div class="entry-phonology">
                     <span class="phonology-item"><strong>声母：</strong>{{ item.entry.shengmu }}</span>
@@ -37,11 +44,17 @@ search_results.html — 条目搜索结果页
                 {% endif %}
                 {% if item.entry.category == 'single_char' %}
                 <div class="entry-phonology">
-                    <span class="phonology-item"><strong>上古音：</strong>摄={{ item.entry.old_she }} 等={{ item.entry.old_deng }} 呼={{ item.entry.old_hu }} 调={{ item.entry.old_diao }} 韵={{ item.entry.old_yun }} 纽={{ item.entry.old_niu }}</span>
+                    <span class="phonology-item"><strong>上古音：</strong>纽={{ item.entry.old_niu }} 韵={{ item.entry.old_yun }}</span>
                     <span class="phonology-item"><strong>中古音：</strong>摄={{ item.entry.mid_she }} 等={{ item.entry.mid_deng }} 呼={{ item.entry.mid_hu }} 调={{ item.entry.mid_diao }} 韵={{ item.entry.mid_yun }} 纽={{ item.entry.mid_niu }}</span>
                 </div>
                 {% endif %}
             </div>
+
+            {% if item.entry.updated_by_name %}
+            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
+                最后修改：{{ item.entry.updated_by_name }}{% if item.entry.updated_at %}（{{ item.entry.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
+            </p>
+            {% endif %}
 
             {% if item.records_by_region %}
             <div class="result-body">
@@ -73,7 +86,7 @@ search_results.html — 条目搜索结果页
         {% endfor %}
 
         <!-- 分页导航 -->
-        {% if pagination.pages > 1 %}
+        {% if pagination and pagination.pages > 1 %}
         <div class="pagination">
             {% if pagination.has_prev %}
             <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=pagination.prev_num) }}"
@@ -98,7 +111,10 @@ search_results.html — 条目搜索结果页
         </div>
     {% else %}
         <div class="empty-state">
-            <p>未找到匹配结果，数据库建设中，感谢您的耐心等待。</p>
+            <p>未找到与"{{ keyword }}"匹配的词条。</p>
+            <a href="{{ url_for('apply_add_page', word=keyword) }}" class="btn btn-primary">
+                去添加这个词条
+            </a>
         </div>
     {% endif %}
 </div>

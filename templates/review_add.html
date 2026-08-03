@@ -1,0 +1,83 @@
+<!--
+============================================================================
+review_add.html — 添加申请审核列表
+============================================================================
+审核员在此审核用户提交的"添加申请"：
+  - 通过：词条写入展示库 entry，申请置 approved
+  - 拒绝：填写原因，申请置 rejected
+-->
+{% extends "base.html" %}
+{% block title %}审核添加申请 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">审核添加申请</h1>
+    <p class="page-desc">用户申请添加的新词条，通过后将写入展示库。
+        {% if filter_status == 'approved' %}（当前显示：<strong>已通过</strong>）{% endif %}
+    </p>
+
+    {% if items %}
+        {% for item in items %}
+        {% set req = item.req %}
+        <div class="search-panel">
+            <div class="entry-info-card" style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <h2 style="display:inline;">{{ req.word }}</h2>
+                    <span class="entry-category-tag">
+                        {% if req.category == 'single_char' %}单字
+                        {% elif req.category == 'phrase' %}短语
+                        {% elif req.category == 'sentence' %}句子
+                        {% else %}长篇语料{% endif %}
+                    </span>
+                    <span class="record-status-tag status-{{ req.status }}">
+                        {{ item.status_label }}
+                    </span>
+                </div>
+            </div>
+
+            <p class="form-hint" style="margin:8px 0;">
+                拼音：{{ req.pinyin or '-' }}
+                ｜ 声母/韵母/声调：{{ req.shengmu or '-' }} / {{ req.yunmu or '-' }} / {{ req.shengdiao or '-' }}
+                ｜ 申请人：{{ item.applicant }}
+                ｜ 申请时间：{{ req.created_at.strftime('%Y-%m-%d %H:%M') }}
+            </p>
+
+            {% if req.status == 'rejected' and req.reject_reason %}
+            <p class="form-hint" style="color:#c62828;">拒绝原因：{{ req.reject_reason }}</p>
+            {% endif %}
+
+            {% if req.status == 'pending' %}
+            <div class="record-edit-actions" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                <form method="POST" action="{{ url_for('approve_add_request', req_id=req.id) }}"
+                      onsubmit="return confirm('通过后「{{ req.word }}」将加入展示库，确定？')">
+                    <button type="submit" class="btn btn-success btn-sm">通过</button>
+                </form>
+                <form method="POST" action="{{ url_for('reject_add_request', req_id=req.id) }}"
+                      style="display:flex; gap:6px; align-items:center;"
+                      onsubmit="return confirm('确定拒绝该申请？')">
+                    <input type="text" name="reason" class="form-input" style="flex:1;min-width:180px;"
+                           placeholder="拒绝原因（可选）">
+                    <button type="submit" class="btn btn-danger btn-sm">拒绝</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <!-- 分页 -->
+        {% if pagination.pages > 1 %}
+        <div class="pagination" style="text-align:center; margin-top:16px;">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('review_add_requests', page=pagination.prev_num) }}" class="btn btn-outline">&laquo; 上一页</a>
+            {% endif %}
+            <span style="margin:0 12px;">第 {{ pagination.page }} / {{ pagination.pages }} 页</span>
+            {% if pagination.has_next %}
+            <a href="{{ url_for('review_add_requests', page=pagination.next_num) }}" class="btn btn-outline">下一页 &raquo;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    {% else %}
+        <div class="empty-state"><p>暂无添加申请。</p></div>
+    {% endif %}
+</div>
+{% endblock %}

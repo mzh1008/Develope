@@ -72,7 +72,11 @@ from werkzeug.utils import secure_filename
 # 导入自己写的模块
 # ---------------------------------------------------------------------------
 from config import Config            # 配置类
-from models import db, User, Entry, DialectRecord, init_db  # 数据库模型
+from models import (
+    db, User, Entry, DialectRecord,  # 展示库模型（dialect.db）
+    AddRequest, ModifyRequest,       # 申请库模型（dialect_apply.db / dialect_modify.db）
+    init_db,
+)
 from flask_migrate import Migrate     # 数据库迁移工具
 
 # ============================================================================
@@ -345,10 +349,14 @@ def index():
     也展示一些基本统计信息。
     """
     # 统计数据库中的信息量（用于首页展示）
+    # 展示库无审核状态，全部词条直接计入；申请库统计待审核数
     stats = {
-        "entry_count": Entry.query.filter_by(status="approved").count(),
+        "entry_count": Entry.query.count(),
         "user_count": User.query.count(),
-        "pending_count": Entry.query.filter_by(status="pending").count(),
+        "pending_count": (
+            AddRequest.query.filter_by(status="pending").count()
+            + ModifyRequest.query.filter_by(status="pending").count()
+        ),
     }
     return render_template("index.html", stats=stats)
 
@@ -452,7 +460,6 @@ def search_entry():
     # filter() 相当于 SQL 的 WHERE，可以链式调用
     query = Entry.query.filter(
         Entry.word.contains(keyword),  # 词条包含关键词（模糊匹配）
-        Entry.status.in_(["approved", "pending"])  # 显示已审核和待审核的
     )
 
     # 如果用户选了类别，进一步过滤
@@ -475,7 +482,6 @@ def search_entry():
     for entry in entries_page.items:
         records_query = DialectRecord.query.filter(
             DialectRecord.entry_id == entry.id,
-            DialectRecord.status.in_(["approved", "pending"])
         )
         if dialect_filter:
             records_query = records_query.filter(
@@ -535,7 +541,6 @@ def search_ipa():
 
     # 构建查询
     query = DialectRecord.query.filter(
-        DialectRecord.status.in_(["approved", "pending"]),
         DialectRecord.ipa != "",  # 只查有 IPA 注音的记录
     )
 
@@ -561,7 +566,6 @@ def search_ipa():
     all_regions = [
         r[0]
         for r in db.session.query(DialectRecord.dialect_region)
-        .filter(DialectRecord.status.in_(["approved", "pending"]))
         .distinct()
         .order_by(DialectRecord.dialect_region)
         .all()
@@ -603,10 +607,9 @@ def entry_detail(entry_id):
     """
     entry = Entry.query.get_or_404(entry_id)
 
-    # 只显示已审核的数据
+    # 获取该词条的全部方言记录
     records = DialectRecord.query.filter(
         DialectRecord.entry_id == entry.id,
-        DialectRecord.status.in_(["approved", "pending"])
     ).order_by(DialectRecord.dialect_region).all()
 
     # 按方言区分组
@@ -627,254 +630,239 @@ def entry_detail(entry_id):
 # 路由七：数据采集 / 录入
 # ============================================================================
 
+def _create_add_request(word, category, pinyin, shengmu, yunmu, shengdiao):
+    """
+    写入"添加申请"（第二个库 add_request）。
+    返回 (是否成功, 提示消息)。
+    """
+    category = category.strip()
+    if category not in ("single_char", "phrase", "sentence", "long_text"):
+        category = "single_char"
+    if not word:
+        return False, "请输入词条内容。"
+    # 防呆：展示库已存在该字时，应走修改申请
+    if Entry.query.filter(Entry.word == word).first():
+        return False, f"'{word}'已存在于展示库，请直接提交修改申请。"
+    req = AddRequest(
+        word=word,
+        category=category,
+        pinyin=pinyin.strip(),
+        shengmu=shengmu.strip(),
+        yunmu=yunmu.strip(),
+        shengdiao=shengdiao.strip(),
+        applicant_id=current_user.id,
+    )
+    db.session.add(req)
+    db.session.commit()
+    return True, f"已提交添加申请：'{word}'，等待管理员审核。"
+
+
+def _create_modify_request(entry_id, word, category, form):
+    """
+    写入"修改申请"（第三个库 modify_request），存修改后的完整词条信息。
+    返回 (是否成功, 提示消息)。
+
+    判断修改逻辑：若修改后的内容与展示库当前值完全一致，
+    则提示"请修改"（不允许提交无变化的申请）。
+    """
+    entry = Entry.query.get(entry_id)
+    if not entry:
+        return False, "目标词条不存在。"
+    word = word.strip() or entry.word
+    category = category.strip()
+    if category not in ("single_char", "phrase", "sentence", "long_text"):
+        category = entry.category
+
+    # 收集本次申请将写入的完整字段
+    fields = {
+        "word": word,
+        "category": category,
+        "pinyin": form.get("pinyin", "").strip(),
+        "old_niu": form.get("old_niu", "").strip(),
+        "old_yun": form.get("old_yun", "").strip(),
+        "mid_she": form.get("mid_she", "").strip(),
+        "mid_deng": form.get("mid_deng", "").strip(),
+        "mid_hu": form.get("mid_hu", "").strip(),
+        "mid_diao": form.get("mid_diao", "").strip(),
+        "mid_yun": form.get("mid_yun", "").strip(),
+        "mid_niu": form.get("mid_niu", "").strip(),
+        "fanqie_shang": form.get("fanqie_shang", "").strip(),
+        "fanqie_xia": form.get("fanqie_xia", "").strip(),
+        "shengmu": form.get("shengmu", "").strip(),
+        "yunmu": form.get("yunmu", "").strip(),
+        "shengdiao": form.get("shengdiao", "").strip(),
+    }
+
+    # 判断修改逻辑：修改前后完全一致 → 请修改
+    if all(getattr(entry, key, "") == value for key, value in fields.items()):
+        return False, f"修改后的内容与展示库中的「{word}」完全一致，请修改后再提交。"
+
+    req = ModifyRequest(
+        entry_id=entry.id,
+        applicant_id=current_user.id,
+        **fields,
+    )
+    db.session.add(req)
+    db.session.commit()
+    return True, f"已提交修改申请：'{word}'，等待管理员审核。"
+
+
 @app.route("/collect", methods=["GET", "POST"])
 @login_required
 def collect():
     """
-    数据采集页面 — 用户搜索或新建词条，然后补充方言数据。
+    数据采集页面（申请制）。
 
-    这是"用户贡献"的核心入口。
-
-    工作流程：
-      1. 用户选择词条类型（单字/短语/句子/长篇语料）
-      2. 输入词条名称搜索
-      3. 如果词条存在 → 在缺失字段处显示"录入"按钮
-      4. 如果词条不存在 → 引导用户创建新词条，并填写相关信息
-      5. 所有提交的数据进入审核表（status=pending），而不是直接进正式库
+    核心流程：
+      1. 用户输入词条内容搜索
+      2. 展示库(entry)中【不存在】该字 → 跳转到"添加申请"页面（/collect/add）
+      3. 展示库(entry)中【存在】该字 → 显示"方言录音"区（提交方言读音/音频）
+         和"数据有问题/我要修改"按钮（跳转 /collect/modify/<id>）
+      4. 所有申请等待管理员审核，审核通过后才写入展示库。
     """
-    # 获取当前用户所在地区（从个人信息中读取，默认空）
-    user_region = request.args.get("region", "").strip()
-
     if request.method == "POST":
         action = request.form.get("action", "")
 
-        # ----------------------------------------------------------------
-        # 情况1：创建新词条
-        # ----------------------------------------------------------------
-        if action == "create_entry":
-            word = request.form.get("word", "").strip()
-            category = request.form.get("category", "").strip()
-
-            if not word:
-                flash("请输入词条内容。", "warning")
-                return redirect(url_for("collect"))
-
-            # 检查是否已存在相同的词条
-            existing = Entry.query.filter_by(word=word, category=category).first()
-            if existing:
-                flash(f"词条'{word}'已存在，请直接搜索后补充数据。", "info")
-                return redirect(
-                    url_for("fill_record", entry_id=existing.id)
-                )
-
-            # 创建新词条（状态为 pending，等待审核）
-            entry = Entry(
-                word=word,
-                category=category,
-                contributor_id=current_user.id,
-                status="pending",
+        # 情况1：添加申请（兼容直接 POST，页面提交走 /collect/add）
+        if action == "apply_add":
+            ok, msg = _create_add_request(
+                request.form.get("word", ""),
+                request.form.get("category", ""),
+                request.form.get("pinyin", ""),
+                request.form.get("shengmu", ""),
+                request.form.get("yunmu", ""),
+                request.form.get("shengdiao", ""),
             )
-            db.session.add(entry)
-            db.session.commit()
-            flash(f"词条'{word}'创建成功，请补充方言数据。", "success")
-            return redirect(url_for("fill_record", entry_id=entry.id))
+            flash(msg, "success" if ok else "warning")
+            return redirect(url_for("collect", word=request.form.get("word", "")))
 
-        # ----------------------------------------------------------------
-        # 情况2：为已有词条补充方言数据
-        # ----------------------------------------------------------------
-        elif action == "add_record":
+        # 情况2：修改申请（兼容直接 POST，页面提交走 /collect/modify/<id>）
+        elif action == "apply_modify":
             entry_id = request.form.get("entry_id", type=int)
-            entry = Entry.query.get_or_404(entry_id)
+            ok, msg = _create_modify_request(
+                entry_id,
+                request.form.get("word", ""),
+                request.form.get("category", ""),
+                request.form,
+            )
+            flash(msg, "success" if ok else "warning")
+            return redirect(url_for("collect", word=request.form.get("word", "")))
 
-            dialect_region = request.form.get("dialect_region", "").strip()
-            ipa = request.form.get("ipa", "").strip()
-
-            if not dialect_region:
-                flash("请填写方言区/方言点名称。", "warning")
-                return redirect(url_for("fill_record", entry_id=entry_id))
-
-            # 处理音频文件上传
-            audio_filename = ""
-            audio_file = request.files.get("audio_file")
-            if audio_file and audio_file.filename:
-                if allowed_audio_file(audio_file.filename):
-                    original_name = secure_filename(audio_file.filename)
-                    ext = original_name.rsplit(".", 1)[1].lower()
-                    audio_filename = f"{uuid.uuid4().hex}.{ext}"
-                    audio_path = os.path.join(
-                        app.config["UPLOAD_FOLDER"], audio_filename
-                    )
-                    audio_file.save(audio_path)
-                else:
-                    flash("音频文件格式不支持，仅支持 wav/mp3/m4a/ogg/webm/aac。", "warning")
-                    return redirect(url_for("fill_record", entry_id=entry_id))
-
-            # 无条件更新词条的声母、韵母、声调（即使清空也保存）
-            entry.shengmu = request.form.get("shengmu", "").strip()
-            entry.yunmu = request.form.get("yunmu", "").strip()
-            entry.shengdiao = request.form.get("shengdiao", "").strip()
-            # 修改后需重新审核
-            if entry.status == "approved":
-                entry.status = "pending"
-
-            # 无条件更新词条的音韵信息（即使清空也保存）
-            if entry.category == 'single_char':
-                entry.old_she = request.form.get("old_she", "").strip()
-                entry.old_deng = request.form.get("old_deng", "").strip()
-                entry.old_hu = request.form.get("old_hu", "").strip()
-                entry.old_diao = request.form.get("old_diao", "").strip()
-                entry.old_yun = request.form.get("old_yun", "").strip()
-                entry.old_niu = request.form.get("old_niu", "").strip()
-                entry.mid_she = request.form.get("mid_she", "").strip()
-                entry.mid_deng = request.form.get("mid_deng", "").strip()
-                entry.mid_hu = request.form.get("mid_hu", "").strip()
-                entry.mid_diao = request.form.get("mid_diao", "").strip()
-                entry.mid_yun = request.form.get("mid_yun", "").strip()
-                entry.mid_niu = request.form.get("mid_niu", "").strip()
-                entry.fanqie_shang = request.form.get("fanqie_shang", "").strip()
-                entry.fanqie_xia = request.form.get("fanqie_xia", "").strip()
-
-            # 修改音韵信息后需重新审核
-            if entry.status == "approved":
-                entry.status = "pending"
-
-            # 检查是否已存在同词条+同方言区的记录，存在则更新，不存在则新建
-            existing_record = DialectRecord.query.filter_by(
-                entry_id=entry_id,
-                dialect_region=dialect_region
-            ).first()
-            if existing_record:
-                existing_record.ipa = ipa
-                existing_record.audio_file = audio_filename
-                existing_record.dialect_region = dialect_region
-                # 修改后重置为待审核，保证数据经过审核流程
-                existing_record.status = "pending"
-                # 显式加入 session，确保修改被追踪
-                db.session.add(existing_record)
-            else:
-                record = DialectRecord(
-                    entry_id=entry_id,
-                    dialect_region=dialect_region,
-                    ipa=ipa,
-                    audio_file=audio_filename,
-                    contributor_id=current_user.id,
-                    status="pending",
-                )
-                db.session.add(record)
-                # 新建记录才奖励积分
-                points_map = {
-                    "single_char": 1,
-                    "phrase": 2,
-                    "sentence": 3,
-                    "long_text": 5,
-                }
-                current_user.points += points_map.get(entry.category, 1)
-
-            db.session.commit()
-            flash("方言数据提交成功！等待审核通过后即可在搜索中查询到。", "success")
-            return redirect(url_for("entry_detail", entry_id=entry_id))
-
-
-        elif action == "update_record":
-            record_id = request.form.get("record_id", type=int)
-            record = DialectRecord.query.get_or_404(record_id)
-            record.dialect_region = request.form.get("dialect_region", "").strip()
-            record.ipa = request.form.get("ipa", "").strip()
-            # 更新音频
-            audio_file = request.files.get("audio_file")
-            if audio_file and audio_file.filename:
-                if allowed_audio_file(audio_file.filename):
-                    original_name = secure_filename(audio_file.filename)
-                    ext = original_name.rsplit(".", 1)[1].lower()
-                    audio_filename = f"{uuid.uuid4().hex}.{ext}"
-                    audio_path = os.path.join(app.config["UPLOAD_FOLDER"], audio_filename)
-                    audio_file.save(audio_path)
-                    if record.audio_file:
-                        try:
-                            os.remove(os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file))
-                        except OSError:
-                            pass
-                    record.audio_file = audio_filename
-            record.status = "pending"
-            db.session.add(record)
-            db.session.commit()
-            flash("方言记录已更新，等待审核。", "success")
-            return redirect(url_for("fill_record", entry_id=record.entry_id))
     # GET 请求 — 显示采集页面
-    return render_template("collect.html")
+    keyword = request.args.get("word", "").strip()
+    return render_template("collect.html", keyword=keyword)
+
+
+@app.route("/collect/add", methods=["GET", "POST"])
+@login_required
+def apply_add_page():
+    """添加申请页面 — 展示库中不存在的字，在此提交添加申请。"""
+    if request.method == "POST":
+        ok, msg = _create_add_request(
+            request.form.get("word", ""),
+            request.form.get("category", ""),
+            request.form.get("pinyin", ""),
+            request.form.get("shengmu", ""),
+            request.form.get("yunmu", ""),
+            request.form.get("shengdiao", ""),
+        )
+        flash(msg, "success" if ok else "warning")
+        if ok:
+            return redirect(url_for("collect", word=request.form.get("word", "")))
+        return redirect(url_for("apply_add_page", word=request.form.get("word", "")))
+
+    word = request.args.get("word", "").strip()
+    return render_template("apply_add.html", word=word)
+
+
+@app.route("/collect/modify/<int:entry_id>", methods=["GET", "POST"])
+@login_required
+def apply_modify_page(entry_id):
+    """修改申请页面 — 展示库中已存在的字，在此提交修改申请。"""
+    entry = Entry.query.get_or_404(entry_id)
+    if request.method == "POST":
+        ok, msg = _create_modify_request(
+            entry.id,
+            request.form.get("word", ""),
+            request.form.get("category", ""),
+            request.form,
+        )
+        flash(msg, "success" if ok else "warning")
+        if ok:
+            return redirect(url_for(
+                "collect", word=request.form.get("word", "") or entry.word
+            ))
+        return redirect(url_for("apply_modify_page", entry_id=entry.id))
+
+    return render_template("apply_modify.html", entry=entry)
 
 
 @app.route("/collect/search_entry")
 @login_required
 def collect_search_entry():
     """
-    在采集流程中搜索词条 — AJAX 接口，返回 JSON 数据。
+    采集流程中搜索词条 — AJAX 接口，返回 JSON 数据。
 
-    AJAX（Asynchronous JavaScript And XML）：
-      传统的网页交互是"点击 → 跳转 → 整个页面刷新"。
-      AJAX 可以"后台悄悄请求数据 → 局部更新页面"，不刷新整页。
-      这样用户体验更流畅，尤其在手机上。
+    返回结构：
+      {
+        "exists": 展示库中是否存在该字（word 完全匹配）,
+        "entry":   存在的词条完整信息（供修改申请表单预填）,
+        "matches": 模糊匹配到的其他词条列表（供参考，不含精确匹配项）,
+      }
 
-    这个接口前端用 JavaScript 的 fetch() 调用。
+    前端据此决定显示"添加申请"还是"修改申请"表单。
     """
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
 
     if not keyword:
-        return jsonify([])
+        return jsonify({"exists": False, "entry": None, "matches": []})
 
-    query = Entry.query.filter(Entry.word.contains(keyword))
+    # 精确匹配：word 完全相同（以"字"为单位判断）
+    exact = Entry.query.filter(Entry.word == keyword).first()
+
+    # 模糊匹配：包含关键词的其他词条（供参考）
+    q = Entry.query.filter(Entry.word.contains(keyword))
     if category:
-        query = query.filter(Entry.category == category)
+        q = q.filter(Entry.category == category)
+    matches = [
+        {"id": e.id, "word": e.word, "category": e.category}
+        for e in q.limit(10).all()
+        if not exact or e.id != exact.id
+    ]
 
-    entries = query.limit(10).all()
+    # 精确匹配命中时，返回词条完整字段，供修改申请表单预填
+    entry_data = None
+    if exact:
+        entry_data = {
+            "id": exact.id,
+            "word": exact.word,
+            "category": exact.category,
+            "pinyin": exact.pinyin,
+            "shengmu": exact.shengmu,
+            "yunmu": exact.yunmu,
+            "shengdiao": exact.shengdiao,
+            "old_niu": exact.old_niu,
+            "old_yun": exact.old_yun,
+            "mid_she": exact.mid_she,
+            "mid_deng": exact.mid_deng,
+            "mid_hu": exact.mid_hu,
+            "mid_diao": exact.mid_diao,
+            "mid_yun": exact.mid_yun,
+            "mid_niu": exact.mid_niu,
+            "fanqie_shang": exact.fanqie_shang,
+            "fanqie_xia": exact.fanqie_xia,
+        }
 
-    # 把查询结果转换为 JSON 格式返回
-    return jsonify(
-        [
-            {
-                "id": e.id,
-                "word": e.word,
-                "category": e.category,
-                "status": e.status,
-            }
-            for e in entries
-        ]
-    )
-
-
-@app.route("/collect/fill/<int:entry_id>", methods=["GET", "POST"])
-@login_required
-def fill_record(entry_id):
-    """
-    为词条补充方言数据页面。
-
-    根据词条类别（单字/短语等），显示不同的表单字段：
-      - 单字：条目名 + 方言区 + 声母 + 韵母 + 声调 + 反切 + 上古音韵(6字段) + 中古音韵(6字段) + IPA + 音频
-      - 短语/句子/长篇：条目名 + 方言区 + 拼音 + IPA + 音频
-    """
-    entry = Entry.query.get_or_404(entry_id)
-
-    # 获取该词条已有的（已通过的）方言记录，展示在页面上作为参考
-    existing_records = DialectRecord.query.filter(
-        DialectRecord.entry_id == entry_id,
-        DialectRecord.status.in_(["approved", "pending"])
-    ).all()
-    records_by_region = {}
-    for rec in existing_records:
-        if rec.dialect_region not in records_by_region:
-            records_by_region[rec.dialect_region] = []
-        records_by_region[rec.dialect_region].append(rec)
-
-    return render_template(
-        "fill_record.html",
-        entry=entry,
-        records_by_region=records_by_region,
-    )
+    return jsonify({
+        "exists": exact is not None,
+        "entry": entry_data,
+        "matches": matches,
+    })
 
 
 # ============================================================================
-# 路由八：审核后台
+# 路由八：审核后台（添加申请 / 修改申请）
 # ============================================================================
 
 @app.route("/review")
@@ -884,149 +872,197 @@ def review_dashboard():
     """
     审核后台仪表盘 — 审核员登录后看到的页面。
 
-    显示统计数据：待审核数、今日通过数、累计通过/拒绝数。
+    展示两个申请库的统计：
+      - 添加申请（add_request，dialect_apply.db）
+      - 修改申请（modify_request，dialect_modify.db）
+
+    说明：展示库本身不再有审核状态，
+    用户提交的添加/修改申请在此审核，通过后由审核员写入展示库。
     """
-    from sqlalchemy import func
-    pending_entries = Entry.query.filter_by(status="pending").count()
-    pending_records = DialectRecord.query.filter_by(status="pending").count()
-    # 今日通过数：帮助审核员了解当天工作量
-    approved_today = DialectRecord.query.filter(
-        DialectRecord.status.in_(["approved", "pending"]),
-        func.date(DialectRecord.created_at) == func.date(datetime.utcnow())
-    ).count()
-    total_approved = Entry.query.filter_by(status="approved").count()
-    total_rejected = Entry.query.filter_by(status="rejected").count()
     return render_template(
         "review_dashboard.html",
-        pending_entries=pending_entries,
-        pending_records=pending_records,
-        approved_today=approved_today,
-        total_approved=total_approved,
-        total_rejected=total_rejected,
+        add_pending=AddRequest.query.filter_by(status="pending").count(),
+        add_approved=AddRequest.query.filter_by(status="approved").count(),
+        add_rejected=AddRequest.query.filter_by(status="rejected").count(),
+        modify_pending=ModifyRequest.query.filter_by(status="pending").count(),
+        modify_approved=ModifyRequest.query.filter_by(status="approved").count(),
+        modify_rejected=ModifyRequest.query.filter_by(status="rejected").count(),
     )
 
 
-@app.route("/review/entries")
+def _applicant_name(applicant_id):
+    """根据申请人 id 反查用户名（跨库只存了 id）。"""
+    if not applicant_id:
+        return "未知"
+    user = User.query.get(applicant_id)
+    return user.username if user else f"用户#{applicant_id}"
+
+
+def _status_label(status):
+    return {
+        "pending": "待审核",
+        "approved": "已通过",
+        "rejected": "已拒绝",
+    }.get(status, status)
+
+
+@app.route("/review/add")
 @login_required
 @reviewer_required
-def review_entries():
-    """审核词条列表"""
-    page = request.args.get("page", 1, type=int)
-    entries = Entry.query.filter_by(status="pending").order_by(
-        Entry.created_at.desc()
-    ).paginate(
-        page=page,
-        per_page=app.config["ITEMS_PER_PAGE"],
-        error_out=False,
-    )
-    return render_template("review_entries.html", pagination=entries)
-
-
-@app.route("/review/records")
-@login_required
-@reviewer_required
-def review_records():
-    """审核方言记录列表"""
-    page = request.args.get("page", 1, type=int)
-    records = DialectRecord.query.filter_by(status="pending").order_by(
-        DialectRecord.created_at.desc()
-    ).paginate(
-        page=page,
-        per_page=app.config["ITEMS_PER_PAGE"],
-        error_out=False,
-    )
-    return render_template("review_records.html", pagination=records)
-
-
-@app.route("/review/approve_entry/<int:entry_id>", methods=["POST"])
-@login_required
-@reviewer_required
-def approve_entry(entry_id):
-    """审核通过某个词条"""
-    entry = Entry.query.get_or_404(entry_id)
-    entry.status = "approved"
-    db.session.commit()
-    flash(f"词条'{entry.word}'已审核通过。", "success")
-    return redirect(url_for("review_entries"))
-
-
-@app.route("/review/reject_entry/<int:entry_id>", methods=["POST"])
-@login_required
-@reviewer_required
-def reject_entry(entry_id):
-    """拒绝某个词条，可选填写拒绝原因"""
-    entry = Entry.query.get_or_404(entry_id)
-    entry.status = "rejected"
-    reason = request.form.get("reason", "").strip()
-    if reason:
-        entry.reject_reason = reason
-    db.session.commit()
-    if reason:
-        flash(f"词条'{entry.word}'已被拒绝。原因：{reason}", "info")
-    else:
-        flash(f"词条'{entry.word}'已被拒绝。", "info")
-    return redirect(url_for("review_entries"))
-
-
-@app.route("/review/approve_all_entries", methods=["POST"])
-@login_required
-@reviewer_required
-def approve_all_entries():
+def review_add_requests():
     """
-    一键通过所有待审核的词条。
+    添加申请列表（可审核）。
 
-    与 approve_all_records 对称，
-    批量将所有 pending 状态的词条改为 approved。
+    支持 ?status=approved 只看已通过（对应仪表盘"已通过添加申请"入口）。
     """
-    count = Entry.query.filter_by(status="pending").update(
-        {"status": "approved"}
+    page = request.args.get("page", 1, type=int)
+    status = request.args.get("status", "").strip()
+    query = AddRequest.query
+    if status in ("pending", "approved", "rejected"):
+        query = query.filter(AddRequest.status == status)
+    reqs_page = query.order_by(
+        AddRequest.created_at.desc()
+    ).paginate(page=page, per_page=app.config["ITEMS_PER_PAGE"], error_out=False)
+    items = [{
+        "req": r,
+        "applicant": _applicant_name(r.applicant_id),
+        "status_label": _status_label(r.status),
+    } for r in reqs_page.items]
+    return render_template("review_add.html", items=items, pagination=reqs_page,
+                           filter_status=status)
+
+
+@app.route("/review/modify")
+@login_required
+@reviewer_required
+def review_modify_requests():
+    """
+    修改申请列表（可审核）。
+
+    支持 ?status=approved 只看已通过（对应仪表盘"已通过修改申请"入口）。
+    """
+    page = request.args.get("page", 1, type=int)
+    status = request.args.get("status", "").strip()
+    query = ModifyRequest.query
+    if status in ("pending", "approved", "rejected"):
+        query = query.filter(ModifyRequest.status == status)
+    reqs_page = query.order_by(
+        ModifyRequest.created_at.desc()
+    ).paginate(page=page, per_page=app.config["ITEMS_PER_PAGE"], error_out=False)
+    items = [{
+        "req": r,
+        "applicant": _applicant_name(r.applicant_id),
+        "status_label": _status_label(r.status),
+        "entry": Entry.query.get(r.entry_id),
+    } for r in reqs_page.items]
+    return render_template("review_modify.html", items=items, pagination=reqs_page,
+                           filter_status=status)
+
+
+@app.route("/review/approve_add/<int:req_id>", methods=["POST"])
+@login_required
+@reviewer_required
+def approve_add_request(req_id):
+    """通过添加申请：把词条写入展示库 entry，申请状态置 approved。"""
+    req = AddRequest.query.get_or_404(req_id)
+    if req.status != "pending":
+        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
+        return redirect(url_for("review_add_requests"))
+
+    entry = Entry(
+        word=req.word,
+        category=req.category,
+        pinyin=req.pinyin,
+        shengmu=req.shengmu,
+        yunmu=req.yunmu,
+        shengdiao=req.shengdiao,
+        contributor_id=req.applicant_id,
+        updated_by=req.applicant_id,
+        updated_at=datetime.utcnow(),
     )
+    db.session.add(entry)
+    req.status = "approved"
     db.session.commit()
-    flash(f"已一键通过 {count} 个词条。", "success")
-    return redirect(url_for("review_entries"))
+    flash(f"已通过添加申请：'{req.word}'已加入展示库。", "success")
+    return redirect(url_for("review_add_requests"))
 
 
-@app.route("/review/approve_record/<int:record_id>", methods=["POST"])
+@app.route("/review/reject_add/<int:req_id>", methods=["POST"])
 @login_required
 @reviewer_required
-def approve_record(record_id):
-    """审核通过某条方言记录"""
-    record = DialectRecord.query.get_or_404(record_id)
-    record.status = "approved"
-    db.session.commit()
-    flash(f"方言记录（{record.dialect_region}）已审核通过。", "success")
-    return redirect(url_for("review_records"))
+def reject_add_request(req_id):
+    """拒绝添加申请：置 rejected 并填写拒绝原因。"""
+    req = AddRequest.query.get_or_404(req_id)
+    if req.status != "pending":
+        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
+        return redirect(url_for("review_add_requests"))
 
-
-@app.route("/review/reject_record/<int:record_id>", methods=["POST"])
-@login_required
-@reviewer_required
-def reject_record(record_id):
-    """拒绝某条方言记录，可选填写拒绝原因"""
-    record = DialectRecord.query.get_or_404(record_id)
-    record.status = "rejected"
     reason = request.form.get("reason", "").strip()
-    if reason:
-        record.reject_reason = reason
+    req.status = "rejected"
+    req.reject_reason = reason
     db.session.commit()
-    if reason:
-        flash(f"方言记录（{record.dialect_region}）已被拒绝。原因：{reason}", "info")
-    else:
-        flash(f"方言记录（{record.dialect_region}）已被拒绝。", "info")
-    return redirect(url_for("review_records"))
+    msg = f"已拒绝添加申请：'{req.word}'。" + (f"原因：{reason}" if reason else "")
+    flash(msg, "info")
+    return redirect(url_for("review_add_requests"))
 
 
-@app.route("/review/approve_all_records", methods=["POST"])
+@app.route("/review/approve_modify/<int:req_id>", methods=["POST"])
 @login_required
 @reviewer_required
-def approve_all_records():
-    """一键通过所有待审核的方言记录"""
-    count = DialectRecord.query.filter_by(status="pending").update(
-        {"status": "approved"}
-    )
+def approve_modify_request(req_id):
+    """通过修改申请：把申请中的完整字段覆盖写入展示库 entry，申请置 approved。"""
+    req = ModifyRequest.query.get_or_404(req_id)
+    if req.status != "pending":
+        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
+        return redirect(url_for("review_modify_requests"))
+
+    entry = Entry.query.get(req.entry_id)
+    if not entry:
+        flash("目标词条不存在，无法应用修改。", "danger")
+        return redirect(url_for("review_modify_requests"))
+
+    entry.word = req.word
+    entry.category = req.category
+    entry.pinyin = req.pinyin
+    entry.old_niu = req.old_niu
+    entry.old_yun = req.old_yun
+    entry.mid_she = req.mid_she
+    entry.mid_deng = req.mid_deng
+    entry.mid_hu = req.mid_hu
+    entry.mid_diao = req.mid_diao
+    entry.mid_yun = req.mid_yun
+    entry.mid_niu = req.mid_niu
+    entry.fanqie_shang = req.fanqie_shang
+    entry.fanqie_xia = req.fanqie_xia
+    entry.shengmu = req.shengmu
+    entry.yunmu = req.yunmu
+    entry.shengdiao = req.shengdiao
+    # 记录最后修改人（申请者）与时间，体现"覆盖效果"
+    entry.updated_by = req.applicant_id
+    entry.updated_at = datetime.utcnow()
+    req.status = "approved"
     db.session.commit()
-    flash(f"已一键通过 {count} 条方言记录。", "success")
-    return redirect(url_for("review_records"))
+    flash(f"已通过修改申请：'{entry.word}'的展示库数据已更新。", "success")
+    return redirect(url_for("review_modify_requests"))
+
+
+@app.route("/review/reject_modify/<int:req_id>", methods=["POST"])
+@login_required
+@reviewer_required
+def reject_modify_request(req_id):
+    """拒绝修改申请：置 rejected 并填写拒绝原因。"""
+    req = ModifyRequest.query.get_or_404(req_id)
+    if req.status != "pending":
+        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
+        return redirect(url_for("review_modify_requests"))
+
+    reason = request.form.get("reason", "").strip()
+    req.status = "rejected"
+    req.reject_reason = reason
+    db.session.commit()
+    msg = f"已拒绝修改申请：'{req.word}'。" + (f"原因：{reason}" if reason else "")
+    flash(msg, "info")
+    return redirect(url_for("review_modify_requests"))
 
 
 # ============================================================================
@@ -1046,15 +1082,12 @@ def edit_entry(entry_id):
     if request.method == "POST":
         word = request.form.get("word", "").strip()
         category = request.form.get("category", "").strip()
+        pinyin = request.form.get("pinyin", "").strip()
         shengmu = request.form.get("shengmu", "").strip()
         yunmu = request.form.get("yunmu", "").strip()
         shengdiao = request.form.get("shengdiao", "").strip()
-        old_she = request.form.get("old_she", "").strip()
-        old_deng = request.form.get("old_deng", "").strip()
-        old_hu = request.form.get("old_hu", "").strip()
-        old_diao = request.form.get("old_diao", "").strip()
-        old_yun = request.form.get("old_yun", "").strip()
         old_niu = request.form.get("old_niu", "").strip()
+        old_yun = request.form.get("old_yun", "").strip()
         mid_she = request.form.get("mid_she", "").strip()
         mid_deng = request.form.get("mid_deng", "").strip()
         mid_hu = request.form.get("mid_hu", "").strip()
@@ -1074,16 +1107,13 @@ def edit_entry(entry_id):
 
         entry.word = word
         entry.category = category
+        entry.pinyin = pinyin
         entry.shengmu = shengmu
         entry.yunmu = yunmu
         entry.shengdiao = shengdiao
         if category == "single_char":
-            entry.old_she = old_she
-            entry.old_deng = old_deng
-            entry.old_hu = old_hu
-            entry.old_diao = old_diao
-            entry.old_yun = old_yun
             entry.old_niu = old_niu
+            entry.old_yun = old_yun
             entry.mid_she = mid_she
             entry.mid_deng = mid_deng
             entry.mid_hu = mid_hu
@@ -1093,12 +1123,8 @@ def edit_entry(entry_id):
             entry.fanqie_shang = fanqie_shang
             entry.fanqie_xia = fanqie_xia
         else:
-            entry.old_she = ""
-            entry.old_deng = ""
-            entry.old_hu = ""
-            entry.old_diao = ""
-            entry.old_yun = ""
             entry.old_niu = ""
+            entry.old_yun = ""
             entry.mid_she = ""
             entry.mid_deng = ""
             entry.mid_hu = ""
@@ -1107,6 +1133,10 @@ def edit_entry(entry_id):
             entry.mid_niu = ""
             entry.fanqie_shang = ""
             entry.fanqie_xia = ""
+
+        # 记录最后修改人（管理员编辑视为一次覆盖）
+        entry.updated_by = current_user.id
+        entry.updated_at = datetime.utcnow()
 
         # 更新每条方言记录
         for record in records:
@@ -1239,7 +1269,7 @@ def delete_record(record_id):
 def correction():
     """数据修正页面 — 搜索并修改已审核词条（仅审核员可访问）"""
     import random
-    all_entries = Entry.query.filter(Entry.status.in_(["approved", "pending"])).all()
+    all_entries = Entry.query.all()
     random_entries = random.sample(all_entries, min(10, len(all_entries)))
     return render_template("correction.html", random_entries=random_entries)
 
@@ -1290,12 +1320,87 @@ def api_regions():
     regions = [
         r[0]
         for r in db.session.query(DialectRecord.dialect_region)
-        .filter(DialectRecord.status.in_(["approved", "pending"]))
         .distinct()
         .order_by(DialectRecord.dialect_region)
         .all()
     ]
     return jsonify(regions)
+
+
+@app.route("/api/entry/<int:entry_id>/records")
+@login_required
+def api_entry_records(entry_id):
+    """
+    获取某词条的全部方言记录（查询界面"有多少条方言列多少条"）。
+
+    返回 JSON 列表：
+      [{"id": 1, "dialect_region": "北京官话", "ipa": "...",
+        "audio_file": "xxx.webm", "audio_url": "/audio/xxx.webm"}, ...]
+    """
+    entry = Entry.query.get_or_404(entry_id)
+    records = DialectRecord.query.filter_by(entry_id=entry.id).order_by(
+        DialectRecord.dialect_region
+    ).all()
+    return jsonify([
+        {
+            "id": rec.id,
+            "dialect_region": rec.dialect_region,
+            "ipa": rec.ipa,
+            "audio_file": rec.audio_file,
+            "audio_url": url_for("serve_audio", filename=rec.audio_file) if rec.audio_file else "",
+        }
+        for rec in records
+    ])
+
+
+@app.route("/api/records", methods=["POST"])
+@login_required
+def api_create_record():
+    """
+    提交方言读音记录（采集界面"选择方言 + 录音/上传音频"）。
+
+    表单参数：
+      entry_id        必填，所属词条 id
+      dialect_region  必填，方言区/方言点名称
+      ipa             可选，国际音标（语音识别结果后期回填）
+      audio_file      可选，音频文件（浏览器录音或上传）
+
+    返回 JSON：
+      {"success": true, "record_id": 1, "message": "..."}
+    """
+    entry_id = request.form.get("entry_id", type=int)
+    entry = Entry.query.get_or_404(entry_id)
+
+    dialect_region = request.form.get("dialect_region", "").strip()
+    ipa = request.form.get("ipa", "").strip()
+    if not dialect_region:
+        return jsonify({"success": False, "message": "请填写方言区/方言点名称。"}), 400
+
+    # 处理音频文件（浏览器录音或本地文件）
+    audio_filename = ""
+    audio_file = request.files.get("audio_file")
+    if audio_file and audio_file.filename:
+        if not allowed_audio_file(audio_file.filename):
+            return jsonify({"success": False, "message": "音频格式不支持，仅支持 wav/mp3/m4a/ogg/webm/aac。"}), 400
+        ext = audio_file.filename.rsplit(".", 1)[1].lower()
+        audio_filename = f"{uuid.uuid4().hex}.{ext}"
+        audio_path = os.path.join(app.config["UPLOAD_FOLDER"], audio_filename)
+        audio_file.save(audio_path)
+
+    rec = DialectRecord(
+        entry_id=entry.id,
+        dialect_region=dialect_region,
+        ipa=ipa,
+        audio_file=audio_filename,
+        contributor_id=current_user.id,
+    )
+    db.session.add(rec)
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "record_id": rec.id,
+        "message": f"已保存「{entry.word}」在{dialect_region}的方言读音，共 {DialectRecord.query.filter_by(entry_id=entry.id).count()} 条。",
+    })
 
 
 # ============================================================================
@@ -1322,13 +1427,13 @@ def export_csv():
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
 
-    # 查询数据
-    query = DialectRecord.query.filter(DialectRecord.status.in_(["approved", "pending"]))
+    # 查询数据（展示库无审核状态，直接查全部；导出总是需要词条信息，先 join）
+    query = DialectRecord.query.join(Entry)
     if keyword:
         # 通过关联查询：找到词条名包含关键词的方言记录
-        query = query.join(Entry).filter(Entry.word.contains(keyword))
+        query = query.filter(Entry.word.contains(keyword))
     if category:
-        query = query.join(Entry).filter(Entry.category == category)
+        query = query.filter(Entry.category == category)
     records = query.order_by(Entry.word, DialectRecord.dialect_region).all()
 
     # 在内存中构建 CSV 内容
@@ -1336,10 +1441,11 @@ def export_csv():
     output = StringIO()
     writer = csv.writer(output)
 
-    # 写入表头
+    # 写入表头（列数与下面的数据行严格一致）
     writer.writerow(
-        ["词条", "类别", "方言区", "汉语拼音", "国际音标(IPA)",
-         "上古音", "中古音", "音频文件"]
+        ["词条", "类别", "方言区", "拼音", "声母", "韵母", "声调",
+         "上古纽", "上古韵", "中古摄", "中古等", "中古呼", "中古调",
+         "中古韵", "中古纽", "反切上字", "反切下字", "国际音标(IPA)", "音频文件"]
     )
 
     # 写入数据行
@@ -1349,23 +1455,20 @@ def export_csv():
                 rec.entry.word if rec.entry else "",
                 rec.entry.category if rec.entry else "",
                 rec.dialect_region,
+                rec.entry.pinyin if rec.entry else "",
                 rec.entry.shengmu if rec.entry else "",
                 rec.entry.yunmu if rec.entry else "",
                 rec.entry.shengdiao if rec.entry else "",
-                rec.entry.fanqie_shang if rec.entry else "",
-                rec.entry.fanqie_xia if rec.entry else "",
-                rec.entry.old_she if rec.entry else "",
-                rec.entry.old_deng if rec.entry else "",
-                rec.entry.old_hu if rec.entry else "",
-                rec.entry.old_diao if rec.entry else "",
-                rec.entry.old_yun if rec.entry else "",
                 rec.entry.old_niu if rec.entry else "",
+                rec.entry.old_yun if rec.entry else "",
                 rec.entry.mid_she if rec.entry else "",
                 rec.entry.mid_deng if rec.entry else "",
                 rec.entry.mid_hu if rec.entry else "",
                 rec.entry.mid_diao if rec.entry else "",
                 rec.entry.mid_yun if rec.entry else "",
                 rec.entry.mid_niu if rec.entry else "",
+                rec.entry.fanqie_shang if rec.entry else "",
+                rec.entry.fanqie_xia if rec.entry else "",
                 rec.ipa,
                 rec.audio_file,
             ]
@@ -1408,9 +1511,9 @@ def _parse_import_dataframe(df):
         "word": 词条内容,
         "category": 类别代码,
         "dialect_region": 方言区,
-        "pinyin": 拼音,
+        "shengmu": 声母, "yunmu": 韵母, "shengdiao": 声调,
         "ipa": 国际音标,
-        "old_she": 上古摄, "old_deng": 上古等, "old_hu": 上古呼, "old_diao": 上古调, "old_yun": 上古韵, "old_niu": 上古纽,
+        "old_niu": 上古纽, "old_yun": 上古韵,
         "mid_she": 中古摄, "mid_deng": 中古等, "mid_hu": 中古呼, "mid_diao": 中古调, "mid_yun": 中古韵, "mid_niu": 中古纽,
         "fanqie_shang": 反切上字,
         "fanqie_xia": 反切下字,
@@ -1438,19 +1541,20 @@ def _parse_import_dataframe(df):
         '方言区': 'dialect_region', 'dialect_region': 'dialect_region',
         '方言点': 'dialect_region', '地区': 'dialect_region',
         '拼音': 'pinyin', 'pinyin': 'pinyin', '汉语拼音': 'pinyin',
+        '声母': 'shengmu', 'shengmu': 'shengmu',
+        '韵母': 'yunmu', 'yunmu': 'yunmu',
+        '声调': 'shengdiao', 'shengdiao': 'shengdiao',
         '国际音标': 'ipa', 'ipa': 'ipa', 'IPA': 'ipa', '音标': 'ipa',
-        '上古摄': 'old_she', 'old_she': 'old_she',
-        '上古等': 'old_deng', 'old_deng': 'old_deng',
-        '上古呼': 'old_hu', 'old_hu': 'old_hu',
-        '上古调': 'old_diao', 'old_diao': 'old_diao',
-        '上古韵': 'old_yun', 'old_yun': 'old_yun',
-        '上古纽': 'old_niu', 'old_niu': 'old_niu',
+        '上古韵': 'old_yun', 'old_yun': 'old_yun', '上古韵部': 'old_yun',
+        '上古纽': 'old_niu', 'old_niu': 'old_niu', '上古声纽': 'old_niu',
         '中古摄': 'mid_she', 'mid_she': 'mid_she',
         '中古等': 'mid_deng', 'mid_deng': 'mid_deng',
         '中古呼': 'mid_hu', 'mid_hu': 'mid_hu',
         '中古调': 'mid_diao', 'mid_diao': 'mid_diao',
         '中古韵': 'mid_yun', 'mid_yun': 'mid_yun',
         '中古纽': 'mid_niu', 'mid_niu': 'mid_niu',
+        '反切上字': 'fanqie_shang', 'fanqie_shang': 'fanqie_shang',
+        '反切下字': 'fanqie_xia', 'fanqie_xia': 'fanqie_xia',
     }
 
     # 统一列名为英文代码
@@ -1492,17 +1596,14 @@ def _parse_import_dataframe(df):
                 "word": word,
                 "category": category,
                 "dialect_region": safe_str(row.get('dialect_region', '')),
+                "pinyin": safe_str(row.get('pinyin', '')),
                 "shengmu": safe_str(row.get('shengmu', '')),
                 "yunmu": safe_str(row.get('yunmu', '')),
                 "shengdiao": safe_str(row.get('shengdiao', '')),
                 "fanqie_shang": safe_str(row.get('fanqie_shang', '')),
                 "fanqie_xia": safe_str(row.get('fanqie_xia', '')),
-                "old_she": safe_str(row.get('old_she', '')),
-                "old_deng": safe_str(row.get('old_deng', '')),
-                "old_hu": safe_str(row.get('old_hu', '')),
-                "old_diao": safe_str(row.get('old_diao', '')),
-                "old_yun": safe_str(row.get('old_yun', '')),
                 "old_niu": safe_str(row.get('old_niu', '')),
+                "old_yun": safe_str(row.get('old_yun', '')),
                 "mid_she": safe_str(row.get('mid_she', '')),
                 "mid_deng": safe_str(row.get('mid_deng', '')),
                 "mid_hu": safe_str(row.get('mid_hu', '')),
@@ -1521,7 +1622,6 @@ def _parse_import_dataframe(df):
                 duplicates.append({
                     **row_data,
                     "existing_entry_id": existing.id,
-                    "existing_status": existing.status,
                 })
             else:
                 new_records.append(row_data)
@@ -1638,12 +1738,9 @@ def import_preview(batch_id):
 @login_required
 def import_confirm(batch_id):
     """
-    确认导入：将预览中的新记录写入数据库。
+    确认导入：将预览中的新记录写入展示库（管理员操作，直接生效）。
 
-    所有导入的数据状态为 pending（待审核），
-    与用户手动录入的数据走相同的审核流程。
-
-    每导入一行奖励积分（和手动录入一致的规则）。
+    每导入一行奖励积分（与手动录入一致的规则）。
     """
     temp_path = os.path.join(TEMP_FOLDER, f"import_{batch_id}.json")
     if not os.path.exists(temp_path):
@@ -1673,21 +1770,18 @@ def import_confirm(batch_id):
             skip_count += 1
             continue
 
-        # 创建词条（状态为 pending，等待审核）
+        # 创建词条（导入为管理员操作，直接进入展示库）
         entry = Entry(
             word=row["word"],
             category=row["category"],
+            pinyin=row.get("pinyin", ""),
             shengmu=row.get("shengmu", ""),
             yunmu=row.get("yunmu", ""),
             shengdiao=row.get("shengdiao", ""),
             fanqie_shang=row.get("fanqie_shang", ""),
             fanqie_xia=row.get("fanqie_xia", ""),
-            old_she=row.get("old_she", ""),
-            old_deng=row.get("old_deng", ""),
-            old_hu=row.get("old_hu", ""),
-            old_diao=row.get("old_diao", ""),
-            old_yun=row.get("old_yun", ""),
             old_niu=row.get("old_niu", ""),
+            old_yun=row.get("old_yun", ""),
             mid_she=row.get("mid_she", ""),
             mid_deng=row.get("mid_deng", ""),
             mid_hu=row.get("mid_hu", ""),
@@ -1695,7 +1789,8 @@ def import_confirm(batch_id):
             mid_yun=row.get("mid_yun", ""),
             mid_niu=row.get("mid_niu", ""),
             contributor_id=current_user.id,
-            status="pending",
+            updated_by=current_user.id,
+            updated_at=datetime.utcnow(),
         )
         db.session.add(entry)
         db.session.flush()
@@ -1707,7 +1802,6 @@ def import_confirm(batch_id):
                 dialect_region=row.get("dialect_region", ""),
                 ipa=row.get("ipa", ""),
                 contributor_id=current_user.id,
-                status="pending",
             )
             db.session.add(record)
 
@@ -1723,7 +1817,7 @@ def import_confirm(batch_id):
     except OSError:
         pass
 
-    flash(f"导入完成！成功导入 {success_count} 个词条，跳过 {skip_count} 个。数据需审核后才能在搜索中查到。", "success")
+    flash(f"导入完成！成功导入 {success_count} 个词条，跳过 {skip_count} 个。", "success")
     return render_template("import_result.html",
                           success_count=success_count, skip_count=skip_count)
 
@@ -1796,11 +1890,12 @@ def export_pdf():
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
 
-    query = DialectRecord.query.filter(DialectRecord.status.in_(["approved", "pending"]))
+    # 查询数据（展示库无审核状态，直接查全部；导出总是需要词条信息，先 join）
+    query = DialectRecord.query.join(Entry)
     if keyword:
-        query = query.join(Entry).filter(Entry.word.contains(keyword))
+        query = query.filter(Entry.word.contains(keyword))
     if category:
-        query = query.join(Entry).filter(Entry.category == category)
+        query = query.filter(Entry.category == category)
     records = query.order_by(Entry.word, DialectRecord.dialect_region).all()
 
     if not records:
@@ -1820,30 +1915,21 @@ def export_pdf():
         'sentence': '句子', 'long_text': '长篇语料'
     }
 
-    # 表格数据（表头 + 数据行）
-    table_data = [["词条", "类别", "方言区", "拼音", "国际音标", "上古音", "中古音"]]
+    # 表格数据（表头 + 数据行，列数严格一致）
+    table_data = [["词条", "类别", "方言区", "拼音", "声母/韵母/声调",
+                   "上古音(纽/韵)", "中古音(摄等呼调韵纽)", "反切", "国际音标"]]
     for rec in records:
+        entry = rec.entry
         table_data.append([
-            rec.entry.word if rec.entry else "",
-            cat_map.get(rec.entry.category, "") if rec.entry else "",
+            entry.word if entry else "",
+            cat_map.get(entry.category, "") if entry else "",
             rec.dialect_region,
-            rec.entry.shengmu if rec.entry else "",
-            rec.entry.yunmu if rec.entry else "",
-            rec.entry.shengdiao if rec.entry else "",
-            rec.entry.fanqie_shang if rec.entry else "",
-            rec.entry.fanqie_xia if rec.entry else "",
-            rec.entry.old_she if rec.entry else "",
-            rec.entry.old_deng if rec.entry else "",
-            rec.entry.old_hu if rec.entry else "",
-            rec.entry.old_diao if rec.entry else "",
-            rec.entry.old_yun if rec.entry else "",
-            rec.entry.old_niu if rec.entry else "",
-            rec.entry.mid_she if rec.entry else "",
-            rec.entry.mid_deng if rec.entry else "",
-            rec.entry.mid_hu if rec.entry else "",
-            rec.entry.mid_diao if rec.entry else "",
-            rec.entry.mid_yun if rec.entry else "",
-            rec.entry.mid_niu if rec.entry else "",
+            entry.pinyin if entry else "",
+            "/".join(filter(None, [entry.shengmu, entry.yunmu, entry.shengdiao])) if entry else "",
+            "/".join(filter(None, [entry.old_niu, entry.old_yun])) if entry else "",
+            "/".join(filter(None, [entry.mid_she, entry.mid_deng, entry.mid_hu,
+                                   entry.mid_diao, entry.mid_yun, entry.mid_niu])) if entry else "",
+            "/".join(filter(None, [entry.fanqie_shang, entry.fanqie_xia])) if entry else "",
             rec.ipa,
         ])
 

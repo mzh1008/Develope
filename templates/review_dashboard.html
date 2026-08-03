@@ -2,7 +2,10 @@
 ============================================================================
 review_dashboard.html — 审核后台仪表盘
 ============================================================================
-审核员登录后首先看到的页面，展示待审核数据概览和工作统计。
+展示两个申请库的统计：
+  - 添加申请（add_request）  用户申请新增字/词条
+  - 修改申请（modify_request）用户申请修改已有词条
+审核通过后由管理员把结果写入展示库。
 -->
 {% extends "base.html" %}
 {% block title %}审核后台 - 方言调查软件{% endblock %}
@@ -10,43 +13,56 @@ review_dashboard.html — 审核后台仪表盘
 {% block content %}
 <div class="page-container">
     <h1 class="page-title">审核后台</h1>
+    <p class="page-desc">用户提交的添加/修改申请在此审核，通过后才会更新展示库。</p>
 
-    <!-- 待审核统计 -->
+    <!-- 添加申请统计 -->
     <div class="stats-row">
         <div class="stat-card">
-            <div class="stat-number">{{ pending_entries }}</div>
-            <div class="stat-label">待审核词条</div>
+            <div class="stat-number">{{ add_pending }}</div>
+            <div class="stat-label">添加申请 · 待审核</div>
         </div>
         <div class="stat-card">
-            <div class="stat-number">{{ pending_records }}</div>
-            <div class="stat-label">待审核方言记录</div>
+            <div class="stat-number">{{ add_approved }}</div>
+            <div class="stat-label">添加申请 · 已通过</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ add_rejected }}</div>
+            <div class="stat-label">添加申请 · 已拒绝</div>
         </div>
     </div>
 
-    <!-- 审核工作统计 -->
+    <!-- 修改申请统计 -->
     <div class="stats-row">
         <div class="stat-card">
-            <div class="stat-number">{{ approved_today }}</div>
-            <div class="stat-label">今日通过记录数</div>
+            <div class="stat-number">{{ modify_pending }}</div>
+            <div class="stat-label">修改申请 · 待审核</div>
         </div>
         <div class="stat-card">
-            <div class="stat-number">{{ total_approved }}</div>
-            <div class="stat-label">累计通过词条</div>
+            <div class="stat-number">{{ modify_approved }}</div>
+            <div class="stat-label">修改申请 · 已通过</div>
         </div>
         <div class="stat-card">
-            <div class="stat-number">{{ total_rejected }}</div>
-            <div class="stat-label">累计拒绝词条</div>
+            <div class="stat-number">{{ modify_rejected }}</div>
+            <div class="stat-label">修改申请 · 已拒绝</div>
         </div>
     </div>
 
-    <div class="action-grid">
-        <a href="{{ url_for('review_entries') }}" class="action-card">
-            <h2>审核词条</h2>
-            <p>查看和审核用户提交的新词条</p>
+    <div class="action-grid" style="grid-template-columns:1fr 1fr;">
+        <a href="{{ url_for('review_add_requests') }}" class="action-card">
+            <h2>审核添加申请</h2>
+            <p>用户申请新增的词条，通过后写入展示库</p>
         </a>
-        <a href="{{ url_for('review_records') }}" class="action-card">
-            <h2>审核方言记录</h2>
-            <p>查看和审核用户提交的方言读音数据</p>
+        <a href="{{ url_for('review_add_requests', status='approved') }}" class="action-card">
+            <h2>已通过添加申请</h2>
+            <p>查看已通过审核并加入展示库的添加申请</p>
+        </a>
+        <a href="{{ url_for('review_modify_requests') }}" class="action-card">
+            <h2>审核修改申请</h2>
+            <p>用户申请修正的词条，通过后覆盖展示库</p>
+        </a>
+        <a href="{{ url_for('review_modify_requests', status='approved') }}" class="action-card">
+            <h2>已通过修改申请</h2>
+            <p>查看已通过审核并覆盖展示库的修改申请</p>
         </a>
     </div>
 </div>

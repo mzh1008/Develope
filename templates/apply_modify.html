@@ -1,0 +1,83 @@
+<!--
+============================================================================
+apply_modify.html — 修改申请页面
+============================================================================
+展示库中已存在的字，在此填写修正后的完整信息提交修改申请
+（写入 modify_request，等待审核，通过后覆盖展示库）。
+-->
+{% extends "base.html" %}
+{% block title %}修改申请 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">修改申请</h1>
+    <p class="page-desc">以下为展示库中的当前数据，请修正后提交修改申请（音韵地位仅单字填写）。</p>
+
+    <div class="search-panel">
+        {% if entry.updated_by_name %}
+        <p class="form-hint" style="color:var(--text-secondary); margin-bottom:8px;">
+            当前数据最后修改：{{ entry.updated_by_name }}
+            {% if entry.updated_at %}（{{ entry.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
+        </p>
+        {% endif %}
+        <form method="POST" action="{{ url_for('apply_modify_page', entry_id=entry.id) }}" class="search-form">
+            <input type="hidden" name="entry_id" value="{{ entry.id }}">
+
+            <div class="form-group">
+                <label class="form-label">词条内容 *</label>
+                <input type="text" name="word" class="form-input" value="{{ entry.word }}" required readonly
+                       title="词条内容不可修改，若需新增请联系管理员或提交添加申请">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">词条类别</label>
+                <div class="radio-group">
+                    {% for val, label in [('single_char','单字'),('phrase','短语'),('sentence','句子'),('long_text','长篇语料')] %}
+                    <label class="radio-item">
+                        <input type="radio" name="category" value="{{ val }}"
+                               {% if entry.category == val %}checked{% endif %}> {{ label }}
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">拼音 *</label>
+                <input type="text" name="pinyin" class="form-input" value="{{ entry.pinyin }}" required
+                       placeholder="如：wǒ">
+            </div>
+
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;"><label class="form-label">声母</label><input type="text" name="shengmu" class="form-input" value="{{ entry.shengmu }}"></div>
+                <div class="form-group" style="flex:1;"><label class="form-label">韵母</label><input type="text" name="yunmu" class="form-input" value="{{ entry.yunmu }}"></div>
+                <div class="form-group" style="flex:1;"><label class="form-label">声调</label><input type="text" name="shengdiao" class="form-input" value="{{ entry.shengdiao }}"></div>
+            </div>
+
+            <p class="form-hint">以下音韵地位字段仅单字词条填写：</p>
+
+            <h4 style="margin:8px 0 4px;">上古音音韵地位</h4>
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;"><label class="form-label">纽（声纽）</label><input type="text" name="old_niu" class="form-input" value="{{ entry.old_niu }}" placeholder="如：见母"></div>
+                <div class="form-group" style="flex:1;"><label class="form-label">韵（韵部）</label><input type="text" name="old_yun" class="form-input" value="{{ entry.old_yun }}" placeholder="如：之部"></div>
+            </div>
+
+            <h4 style="margin:8px 0 4px;">中古音音韵地位</h4>
+            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">摄</label><input type="text" name="mid_she" class="form-input" value="{{ entry.mid_she }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">等</label><input type="text" name="mid_deng" class="form-input" value="{{ entry.mid_deng }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">呼</label><input type="text" name="mid_hu" class="form-input" value="{{ entry.mid_hu }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">调</label><input type="text" name="mid_diao" class="form-input" value="{{ entry.mid_diao }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">韵</label><input type="text" name="mid_yun" class="form-input" value="{{ entry.mid_yun }}"></div>
+                <div class="form-group" style="flex:1;min-width:60px;"><label class="form-label">纽</label><input type="text" name="mid_niu" class="form-input" value="{{ entry.mid_niu }}"></div>
+            </div>
+
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;"><label class="form-label">反切上字</label><input type="text" name="fanqie_shang" class="form-input" value="{{ entry.fanqie_shang }}" placeholder="如：居"></div>
+                <div class="form-group" style="flex:1;"><label class="form-label">反切下字</label><input type="text" name="fanqie_xia" class="form-input" value="{{ entry.fanqie_xia }}" placeholder="如：六"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">提交修改申请（等待审核）</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

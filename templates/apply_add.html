@@ -1,0 +1,57 @@
+<!--
+============================================================================
+apply_add.html — 添加申请页面
+============================================================================
+展示库中不存在的字，在此提交添加申请（写入 add_request，等待审核）。
+-->
+{% extends "base.html" %}
+{% block title %}添加申请 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">添加申请</h1>
+    <p class="page-desc">展示库中还没有这个词条，填写基本信息提交添加申请，审核通过后将加入展示库。</p>
+
+    <div class="search-panel">
+        <form method="POST" action="{{ url_for('apply_add_page') }}" class="search-form">
+            <div class="form-group">
+                <label class="form-label">词条内容 *</label>
+                <input type="text" name="word" class="form-input" value="{{ word }}" required
+                       placeholder="请输入要添加的单字、词语或句子">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">词条类别</label>
+                <div class="radio-group">
+                    <label class="radio-item"><input type="radio" name="category" value="single_char" checked> 单字</label>
+                    <label class="radio-item"><input type="radio" name="category" value="phrase"> 短语</label>
+                    <label class="radio-item"><input type="radio" name="category" value="sentence"> 句子</label>
+                    <label class="radio-item"><input type="radio" name="category" value="long_text"> 长篇语料</label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">拼音 *</label>
+                <input type="text" name="pinyin" class="form-input" required placeholder="如：wǒ">
+            </div>
+
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">声母</label>
+                    <input type="text" name="shengmu" class="form-input" placeholder="如：w">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">韵母</label>
+                    <input type="text" name="yunmu" class="form-input" placeholder="如：o">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">声调</label>
+                    <input type="text" name="shengdiao" class="form-input" placeholder="如：3">
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-success btn-block">提交添加申请（等待审核）</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

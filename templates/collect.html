@@ -1,13 +1,13 @@
 <!--
 ============================================================================
-collect.html — 数据采集主页面
+collect.html — 数据采集主页面（申请制）
 ============================================================================
-用户在此搜索或创建词条，然后补充方言数据。
-
-工作流程：
-  1. 选择词条类型 → 输入词条名 → 点击搜索
-  2. 系统显示匹配结果，用户选择已有词条或创建新词条
-  3. 跳转到 fill_record.html 填写方言数据
+流程：
+  1. 输入词条内容搜索
+  2. 展示库中【不存在】该字 → 跳转到添加申请页（/collect/add）
+  3. 展示库中【存在】该字 → 显示该字的全部方言记录（有多少条列多少条）、
+     方言录音区（选择方言 + 录音/上传音频，提交到 /api/records），
+     以及"数据有问题/我要修改"按钮（跳转 /collect/modify/<id>）
 -->
 {% extends "base.html" %}
 {% block title %}采集 - 方言调查软件{% endblock %}
@@ -15,149 +15,183 @@ collect.html — 数据采集主页面
 {% block content %}
 <div class="page-container">
     <h1 class="page-title">数据采集</h1>
-    <p class="page-desc">搜索已有词条并补充方言数据，或创建全新词条。</p>
+    <p class="page-desc">搜索词条：<strong>已存在</strong>的字可录音补充方言数据或提交修改申请；<strong>不存在</strong>的字提交添加申请，审核通过后才会更新展示数据。</p>
 
-    <!-- 搜索已有词条 -->
+    <!-- 搜索 -->
     <div class="search-panel">
         <h2>第一步：搜索词条</h2>
         <div class="form-group">
             <label class="form-label">选择词条类型</label>
             <div class="radio-group" id="collectCategoryGroup">
-                <label class="radio-item">
-                    <input type="radio" name="collect_category" value="single_char" checked> 单字
-                </label>
-                <label class="radio-item">
-                    <input type="radio" name="collect_category" value="phrase"> 短语
-                </label>
-                <label class="radio-item">
-                    <input type="radio" name="collect_category" value="sentence"> 句子
-                </label>
-                <label class="radio-item">
-                    <input type="radio" name="collect_category" value="long_text"> 长篇语料
-                </label>
+                <label class="radio-item"><input type="radio" name="collect_category" value="single_char" checked> 单字</label>
+                <label class="radio-item"><input type="radio" name="collect_category" value="phrase"> 短语</label>
+                <label class="radio-item"><input type="radio" name="collect_category" value="sentence"> 句子</label>
+                <label class="radio-item"><input type="radio" name="collect_category" value="long_text"> 长篇语料</label>
             </div>
         </div>
-
         <div class="form-group">
             <label for="collectKeyword" class="form-label">输入词条内容</label>
             <div class="search-input-row">
                 <input type="text" id="collectKeyword" class="form-input"
-                       placeholder="输入单字、词语或句子...">
-                <button type="button" class="btn btn-primary" onclick="searchEntries()">
-                    搜索
-                </button>
+                       placeholder="输入单字、词语或句子..." value="{{ keyword }}">
+                <button type="button" class="btn btn-primary" onclick="searchEntries()">搜索</button>
             </div>
         </div>
-
-        <!-- 搜索结果（AJAX 动态填充） -->
-        <div id="collectSearchResults" class="collect-results"></div>
     </div>
 
-    <!-- 创建新词条（如果搜不到） -->
-    <div class="search-panel" id="createNewPanel" style="display:none;">
-        <h2>没有找到？创建新词条</h2>
-        <p>如果数据库中还没有该词条，您可以创建一个新的，然后再补充方言数据。</p>
-        <form method="POST" action="{{ url_for('collect') }}" class="search-form">
-            <input type="hidden" name="action" value="create_entry">
-            <input type="hidden" name="category" id="newEntryCategory" value="single_char">
-
-            <div class="form-group">
-                <label for="newWord" class="form-label">词条内容</label>
-                <input type="text" id="newWord" name="word" class="form-input"
-                       placeholder="请输入词条内容" required>
-            </div>
-
-            <button type="submit" class="btn btn-success btn-block">
-                创建词条并补充方言数据
-            </button>
-        </form>
-    </div>
+    <!-- 结果区 -->
+    <div id="collectResult"></div>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-/**
- * ========================================================================
- * AJAX 搜索词条
- * ========================================================================
- * 用户输入词条名后，不刷新页面，通过 AJAX 异步请求后端搜索，
- * 将结果动态渲染在页面上。
- */
-function searchEntries() {
-    const keyword = document.getElementById('collectKeyword').value.trim();
-    const category = document.querySelector('input[name="collect_category"]:checked').value;
-    const resultsDiv = document.getElementById('collectSearchResults');
-    const createPanel = document.getElementById('createNewPanel');
-
-    if (!keyword) {
-        resultsDiv.innerHTML = '<p class="form-hint">请输入要搜索的词条内容。</p>';
-        createPanel.style.display = 'none';
-        return;
-    }
-
-    resultsDiv.innerHTML = '<p class="form-hint">搜索中...</p>';
-
-    // fetch() 是现代浏览器内置的 AJAX 请求方法
-    // 它返回一个 Promise（承诺），表示"我答应会在未来某个时间给你结果"
-    fetch(`/collect/search_entry?keyword=${encodeURIComponent(keyword)}&category=${encodeURIComponent(category)}`)
-        .then(response => response.json())  // 把服务器返回的文本解析为 JSON
-        .then(entries => {
-            if (entries.length === 0) {
-                resultsDiv.innerHTML = '<p class="form-hint">未找到匹配的词条。</p>';
-                // 自动填充新词条的类别
-                document.getElementById('newEntryCategory').value = category;
-                document.getElementById('newWord').value = keyword;
-                createPanel.style.display = 'block';
-                return;
-            }
-
-            // 构建结果列表
-            let html = '<ul class="entry-result-list">';
-            entries.forEach(entry => {
-                html += `
-                    <li class="entry-result-item">
-                        <span class="entry-word">${entry.word}</span>
-                        <span class="entry-category-tag">${categoryLabel(entry.category)}</span>
-                        <a href="/collect/fill/${entry.id}" class="btn btn-sm btn-primary">
-                            补充数据
-                        </a>
-                    </li>
-                `;
-            });
-            html += '</ul>';
-            resultsDiv.innerHTML = html;
-
-            // 查到结果时不显示创建面板
-            createPanel.style.display = 'none';
-        })
-        .catch(error => {
-            resultsDiv.innerHTML = '<p class="form-hint" style="color:red;">搜索失败，请重试。</p>';
-            console.error('搜索出错：', error);
-        });
-}
-
-/** 类别代码转中文标签 */
 function categoryLabel(cat) {
-    const map = {
-        'single_char': '单字',
-        'phrase': '短语',
-        'sentence': '句子',
-        'long_text': '长篇语料'
-    };
+    const map = {'single_char': '单字', 'phrase': '短语', 'sentence': '句子', 'long_text': '长篇语料'};
     return map[cat] || cat;
 }
+function currentCategory() {
+    return document.querySelector('input[name="collect_category"]:checked').value;
+}
 
-// 页面加载时，监听类别选择变化，自动更新新词条表单中的类别
+/** 渲染该词条已有的方言记录（有多少条列多少条） */
+function renderRecords(entryId, container) {
+    fetch(`/api/entry/${entryId}/records`)
+        .then(r => r.json())
+        .then(records => {
+            if (!records.length) {
+                container.innerHTML = '<p class="form-hint">该词条暂无方言记录，成为第一个录音人吧。</p>';
+                return;
+            }
+            let html = `<h3 style="margin:10px 0 6px;">已有方言记录（${records.length} 条）</h3><ul class="entry-result-list">`;
+            records.forEach(rec => {
+                html += `<li class="entry-result-item">
+                    <span class="entry-word">${rec.dialect_region}</span>
+                    ${rec.ipa ? `<span class="ipa-text">IPA: ${rec.ipa}</span>` : ''}
+                    ${rec.audio_url ? `<audio controls preload="none" src="${rec.audio_url}" style="height:28px;"></audio>` : ''}
+                </li>`;
+            });
+            html += '</ul>';
+            container.innerHTML = html;
+        });
+}
+
+/** 提交方言录音（POST /api/records） */
+function submitRecord(entryId) {
+    const region = document.getElementById('recRegion').value.trim();
+    if (!region) { alert('请填写方言区/方言点名称。'); return; }
+    const formData = new FormData();
+    formData.append('entry_id', entryId);
+    formData.append('dialect_region', region);
+    formData.append('ipa', document.getElementById('recIpa').value.trim());
+    const fileInput = document.getElementById('recAudio');
+    if (fileInput && fileInput.files.length) {
+        formData.append('audio_file', fileInput.files[0]);
+    }
+    fetch('/api/records', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            const msg = document.getElementById('recMsg');
+            msg.style.display = 'block';
+            msg.className = 'flash-message flash-' + (data.success ? 'success' : 'danger');
+            msg.textContent = data.message || (data.success ? '保存成功' : '保存失败');
+            if (data.success) {
+                document.getElementById('recRegion').value = '';
+                document.getElementById('recIpa').value = '';
+                fileInput.value = '';
+                renderRecords(entryId, document.getElementById('recList'));
+            }
+        })
+        .catch(err => alert('提交失败：' + err.message));
+}
+
+/** 搜索：不存在 → 跳添加页；存在 → 显示录音区 + 修改按钮 */
+function searchEntries() {
+    const keyword = document.getElementById('collectKeyword').value.trim();
+    const category = currentCategory();
+    const resultDiv = document.getElementById('collectResult');
+
+    if (!keyword) { resultDiv.innerHTML = '<p class="form-hint">请输入要搜索的词条内容。</p>'; return; }
+
+    resultDiv.innerHTML = '<p class="form-hint">搜索中...</p>';
+
+    fetch(`/collect/search_entry?keyword=${encodeURIComponent(keyword)}&category=${encodeURIComponent(category)}`)
+        .then(r => r.json())
+        .then(data => {
+            // 不存在 → 直接跳转到添加申请页
+            if (!data.exists) {
+                window.location.href = `/collect/add?word=${encodeURIComponent(keyword)}`;
+                return;
+            }
+            const e = data.entry;
+            let html = '';
+
+            // 相近词条提示
+            if (data.matches && data.matches.length) {
+                let list = '<div class="search-panel"><h2>相近词条</h2><p class="form-hint">以下词条包含您输入的内容：</p><ul class="entry-result-list">';
+                data.matches.forEach(m => {
+                    list += `<li class="entry-result-item"><span class="entry-word">${m.word}</span>
+                        <span class="entry-category-tag">${categoryLabel(m.category)}</span></li>`;
+                });
+                list += '</ul></div>';
+                html += list;
+            }
+
+            // 词条信息 + 录音区 + 修改按钮
+            html += `
+            <div class="search-panel">
+                <h2>${e.word} <span class="entry-category-tag">${categoryLabel(e.category)}</span></h2>
+                <p class="form-hint">当前拼音：${e.pinyin || '-'}
+                    ｜ 声母/韵母/声调：${e.shengmu || '-'}/${e.yunmu || '-'}/${e.shengdiao || '-'}
+                    ｜ 上古音：纽=${e.old_niu || '-'} 韵=${e.old_yun || '-'}</p>
+                <div id="recList"></div>
+
+                <h3 style="margin:12px 0 6px;">选择方言并录音 / 上传音频</h3>
+                <div id="recMsg" style="display:none; margin-bottom:8px;"></div>
+                <form onsubmit="event.preventDefault(); submitRecord(${e.id});">
+                    <div class="form-group">
+                        <label class="form-label">方言区 / 方言点 *</label>
+                        <input type="text" id="recRegion" class="form-input" required placeholder="如：北京官话、粤语-广州话">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">国际音标（IPA，可选）</label>
+                        <input type="text" id="recIpa" class="form-input" placeholder="如：i⁵⁵（语音识别结果后期自动回填）">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">录音或上传音频</label>
+                        <input type="file" id="recAudio" name="audio_file" class="form-input" accept="audio/*" capture>
+                        <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+                            <button type="button" id="recordBtn" class="btn btn-outline btn-sm"
+                                    onclick="toggleRecording()">开始录音</button>
+                            <span id="recordTimer" style="display:none; font-family:monospace;">00:00</span>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-block">保存方言读音</button>
+                </form>
+
+                <div style="margin-top:16px; text-align:center;">
+                    <p class="form-hint">发现数据有误？</p>
+                    <a href="/collect/modify/${e.id}" class="btn btn-outline">数据有问题 / 我要修改</a>
+                </div>
+            </div>`;
+            resultDiv.innerHTML = html;
+            renderRecords(e.id, document.getElementById('recList'));
+        })
+        .catch(err => {
+            resultDiv.innerHTML = '<p class="form-hint" style="color:red;">搜索失败，请重试。</p>';
+            console.error('搜索出错：', err);
+        });
+}
+
+// 类别切换时重新搜索；带关键词进入页面时自动搜索
 document.addEventListener('DOMContentLoaded', function() {
-    const radios = document.querySelectorAll('input[name="collect_category"]');
-    radios.forEach(radio => {
+    document.querySelectorAll('input[name="collect_category"]').forEach(radio => {
         radio.addEventListener('change', function() {
-            document.getElementById('newEntryCategory').value = this.value;
-            // 重新搜索
-            searchEntries();
+            if (document.getElementById('collectKeyword').value.trim()) searchEntries();
         });
     });
+    const kw = document.getElementById('collectKeyword').value.trim();
+    if (kw) searchEntries();
 });
 </script>
 {% endblock %}

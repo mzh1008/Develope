@@ -26,6 +26,12 @@
                 </select>
             </div>
 
+            <div class="form-group">
+                <label for="pinyin">拼音</label>
+                <input type="text" id="pinyin" name="pinyin"
+                       value="{{ entry.pinyin }}" placeholder="如：wǒ">
+            </div>
+
             <div class="form-row" style="display:flex; gap:8px;">
                 <div class="form-group" style="flex:1;">
                     <label for="shengmu">声母</label>
@@ -46,13 +52,9 @@
 
             {% if entry.category == 'single_char' %}
             <h3 style="margin-top:20px;">上古音音韵地位</h3>
-            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
-                <div class="form-group" style="flex:1;min-width:60px;"><label>摄</label><input type="text" name="old_she" value="{{ entry.old_she }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>等</label><input type="text" name="old_deng" value="{{ entry.old_deng }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>呼</label><input type="text" name="old_hu" value="{{ entry.old_hu }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>调</label><input type="text" name="old_diao" value="{{ entry.old_diao }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>韵</label><input type="text" name="old_yun" value="{{ entry.old_yun }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>纽</label><input type="text" name="old_niu" value="{{ entry.old_niu }}"></div>
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;"><label>纽（声纽）</label><input type="text" name="old_niu" value="{{ entry.old_niu }}" placeholder="如：见母"></div>
+                <div class="form-group" style="flex:1;"><label>韵（韵部）</label><input type="text" name="old_yun" value="{{ entry.old_yun }}" placeholder="如：之部"></div>
             </div>
 
             <h3 style="margin-top:20px;">中古音音韵地位</h3>
@@ -83,11 +85,6 @@
                 <div class="record-edit-card">
                     <div class="record-edit-header">
                         <span class="record-edit-label">记录 #{{ loop.index }}</span>
-                        <span class="record-status-tag {% if rec.status == 'approved' %}status-approved{% elif rec.status == 'pending' %}status-pending{% else %}status-rejected{% endif %}">
-                            {% if rec.status == 'approved' %}已通过
-                            {% elif rec.status == 'pending' %}待审核
-                            {% else %}已拒绝{% endif %}
-                        </span>
                     </div>
 
                     <div class="form-group">

@@ -1,0 +1,89 @@
+<!--
+============================================================================
+review_modify.html — 修改申请审核列表
+============================================================================
+审核员在此审核用户提交的"修改申请"：
+  - 通过：把申请中的完整字段覆盖写入展示库 entry，申请置 approved
+  - 拒绝：填写原因，申请置 rejected
+-->
+{% extends "base.html" %}
+{% block title %}审核修改申请 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">审核修改申请</h1>
+    <p class="page-desc">用户对展示库已有词条提出的修改，通过后将覆盖更新展示库。
+        {% if filter_status == 'approved' %}（当前显示：<strong>已通过</strong>）{% endif %}
+    </p>
+
+    {% if items %}
+        {% for item in items %}
+        {% set req = item.req %}
+        <div class="search-panel">
+            <div class="entry-info-card">
+                <h2 style="display:inline;">{{ req.word }}</h2>
+                <span class="entry-category-tag">
+                    {% if req.category == 'single_char' %}单字
+                    {% elif req.category == 'phrase' %}短语
+                    {% elif req.category == 'sentence' %}句子
+                    {% else %}长篇语料{% endif %}
+                </span>
+                <span class="record-status-tag status-{{ req.status }}">
+                    {{ item.status_label }}
+                </span>
+                <p class="form-hint" style="margin-top:6px;">
+                    目标词条：<a href="{{ url_for('entry_detail', entry_id=req.entry_id) }}">#{{ req.entry_id }}
+                    {% if item.entry %}{{ item.entry.word }}{% else %}（已不存在）{% endif %}</a>
+                    ｜ 申请人：{{ item.applicant }}
+                    ｜ 申请时间：{{ req.created_at.strftime('%Y-%m-%d %H:%M') }}
+                </p>
+            </div>
+
+            <div class="entry-phonology">
+                <span class="phonology-item"><strong>拼音：</strong>{{ req.pinyin or '-' }}</span>
+                <span class="phonology-item"><strong>声母：</strong>{{ req.shengmu or '-' }}</span>
+                <span class="phonology-item"><strong>韵母：</strong>{{ req.yunmu or '-' }}</span>
+                <span class="phonology-item"><strong>声调：</strong>{{ req.shengdiao or '-' }}</span>
+                <span class="phonology-item"><strong>上古音：</strong>纽={{ req.old_niu or '-' }} 韵={{ req.old_yun or '-' }}</span>
+                <span class="phonology-item"><strong>中古音：</strong>摄={{ req.mid_she or '-' }} 等={{ req.mid_deng or '-' }} 呼={{ req.mid_hu or '-' }} 调={{ req.mid_diao or '-' }} 韵={{ req.mid_yun or '-' }} 纽={{ req.mid_niu or '-' }}</span>
+                <span class="phonology-item"><strong>反切：</strong>{{ req.fanqie_shang or '-' }}{{ req.fanqie_xia or '-' }}</span>
+            </div>
+
+            {% if req.status == 'rejected' and req.reject_reason %}
+            <p class="form-hint" style="color:#c62828;">拒绝原因：{{ req.reject_reason }}</p>
+            {% endif %}
+
+            {% if req.status == 'pending' %}
+            <div class="record-edit-actions" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                <form method="POST" action="{{ url_for('approve_modify_request', req_id=req.id) }}"
+                      onsubmit="return confirm('通过后将用申请内容覆盖展示库「{{ req.word }}」，确定？')">
+                    <button type="submit" class="btn btn-success btn-sm">通过并应用修改</button>
+                </form>
+                <form method="POST" action="{{ url_for('reject_modify_request', req_id=req.id) }}"
+                      style="display:flex; gap:6px; align-items:center;"
+                      onsubmit="return confirm('确定拒绝该申请？')">
+                    <input type="text" name="reason" class="form-input" style="flex:1;min-width:180px;"
+                           placeholder="拒绝原因（可选）">
+                    <button type="submit" class="btn btn-danger btn-sm">拒绝</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        {% if pagination.pages > 1 %}
+        <div class="pagination" style="text-align:center; margin-top:16px;">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('review_modify_requests', page=pagination.prev_num) }}" class="btn btn-outline">&laquo; 上一页</a>
+            {% endif %}
+            <span style="margin:0 12px;">第 {{ pagination.page }} / {{ pagination.pages }} 页</span>
+            {% if pagination.has_next %}
+            <a href="{{ url_for('review_modify_requests', page=pagination.next_num) }}" class="btn btn-outline">下一页 &raquo;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    {% else %}
+        <div class="empty-state"><p>暂无修改申请。</p></div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -72,6 +72,19 @@ class Config:
         "DATABASE_URL"
     ) or "sqlite:///" + os.path.join(BASEDIR, "dialect.db")
 
+    # =========================================================================
+    # 第二个/第三个数据库：添加申请库 + 修改申请库（SQLALCHEMY_BINDS 多库绑定）
+    # =========================================================================
+    # 展示库（dialect.db）只存已确定的权威数据；
+    #   - 用户申请"添加"词条 → 记入 dialect_apply.db（AddRequest）
+    #   - 用户申请"修改"已有词条 → 记入 dialect_modify.db（ModifyRequest，含完整词条信息）
+    # 管理员审核通过后，才把结果写入展示库。
+    # 键名对应 models.py 中的 __bind_key__：apply / modify
+    SQLALCHEMY_BINDS = {
+        "apply": "sqlite:///" + os.path.join(BASEDIR, "dialect_apply.db"),
+        "modify": "sqlite:///" + os.path.join(BASEDIR, "dialect_modify.db"),
+    }
+
     # 关闭 SQLAlchemy 的"修改追踪"功能，省内存
     # 这个功能用于追踪对象的每一次修改，我们的场景用不上
     SQLALCHEMY_TRACK_MODIFICATIONS = False

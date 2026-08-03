@@ -178,26 +178,9 @@ class Entry(db.Model):
         comment="词条类别：single_char/phrase/sentence/long_text"
     )
 
-    # status：审核状态
-    # pending（待审核）→ approved（已通过）或 rejected（已拒绝）
-    status = db.Column(
-        db.String(20), default="pending",
-        comment="审核状态：pending/approved/rejected"
-    )
-
-    # reject_reason：拒绝原因（审核员填写）
-    # 当词条被拒绝时，审核员可以填写原因，帮助提交者了解如何改进
-    reject_reason = db.Column(
-        db.String(500), default="", comment="拒绝原因"
-    )
-
-    # 上古音音韵地位 - 6个字段：摄、等、呼、调、韵、纽
-    old_she = db.Column(db.String(32), default="", comment="上古音-摄")
-    old_deng = db.Column(db.String(16), default="", comment="上古音-等")
-    old_hu = db.Column(db.String(16), default="", comment="上古音-呼")
-    old_diao = db.Column(db.String(16), default="", comment="上古音-调")
-    old_yun = db.Column(db.String(32), default="", comment="上古音-韵")
-    old_niu = db.Column(db.String(32), default="", comment="上古音-纽")
+    # 上古音音韵地位 - 2个字段：纽（声纽）、韵（韵部）
+    old_niu = db.Column(db.String(32), default="", comment="上古音-纽（声纽）")
+    old_yun = db.Column(db.String(32), default="", comment="上古音-韵（韵部）")
 
     # 中古音音韵地位 - 6个字段：摄、等、呼、调、韵、纽
     mid_she = db.Column(db.String(32), default="", comment="中古音-摄")
@@ -211,7 +194,8 @@ class Entry(db.Model):
     fanqie_shang = db.Column(db.String(16), default="", comment="反切上字")
     fanqie_xia = db.Column(db.String(16), default="", comment="反切下字")
 
-    # 拼音 -> 拆分为 声母、韵母、声调
+    # 拼音 -> 完整拼音 + 拆分（声母、韵母、声调）
+    pinyin = db.Column(db.String(128), default="", comment="完整拼音（如 wǒ）")
     shengmu = db.Column(db.String(32), default="", comment="声母")
     yunmu = db.Column(db.String(32), default="", comment="韵母")
     shengdiao = db.Column(db.String(8), default="", comment="声调")
@@ -219,6 +203,10 @@ class Entry(db.Model):
     contributor_id = db.Column(
         db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
     )
+
+    # 最后修改信息：谁最后一次通过审核/编辑覆盖了这条数据（体现"覆盖效果"）
+    updated_by = db.Column(db.Integer, comment="最后修改人 id（对应 user 表）")
+    updated_at = db.Column(db.DateTime, comment="最后修改时间")
 
     created_at = db.Column(
         db.DateTime, default=datetime.utcnow, comment="创建时间"
@@ -229,6 +217,14 @@ class Entry(db.Model):
     dialect_records = db.relationship(
         "DialectRecord", backref="entry", lazy="dynamic"
     )
+
+    @property
+    def updated_by_name(self):
+        """最后修改人姓名（模板中直接使用：{{ entry.updated_by_name }}）"""
+        if not self.updated_by:
+            return ""
+        user = User.query.get(self.updated_by)
+        return user.username if user else f"用户#{self.updated_by}"
 
     def __repr__(self):
         return f"<Entry {self.word} ({self.category})>"
@@ -281,17 +277,6 @@ class DialectRecord(db.Model):
     # 这样数据库中存轻量级的文本引用，而不是重量级的二进制音频数据
     audio_file = db.Column(db.String(256), default="", comment="方言读音音频文件名")
 
-    # status：审核状态（同 Entry）
-    status = db.Column(
-        db.String(20), default="pending",
-        comment="审核状态：pending（待审核）/approved（已通过）/rejected（已拒绝）"
-    )
-
-    # reject_reason：拒绝原因（审核员填写）
-    reject_reason = db.Column(
-        db.String(500), default="", comment="拒绝原因"
-    )
-
     contributor_id = db.Column(
         db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
     )
@@ -302,6 +287,157 @@ class DialectRecord(db.Model):
 
     def __repr__(self):
         return f"<DialectRecord {self.dialect_region}: {self.ipa}>"
+
+
+# ============================================================================
+# 模型四：添加申请记录表（AddRequest）— 第二个数据库
+# ============================================================================
+class AddRequest(db.Model):
+    """
+    添加申请模型 — 用户在前台申请"添加"某个字/词条时，申请信息记在这里。
+
+    申请流程（审核通过后才入库）：
+      用户提交申请 → 状态 pending（待审核）
+      → 管理员审核通过 → 状态 approved，词条由管理员写入展示库(entry)
+      → 管理员拒绝     → 状态 rejected，并填写拒绝原因
+
+    与展示库（dialect.db）的关系：
+      - 本表存放在独立的数据库文件 dialect_apply.db 中（__bind_key__="apply"）
+      - 申请人记录的是展示库 user 表的 id（applicant_id）；
+        SQLite 不支持跨文件外键，所以这里不设外键约束，
+        查询时由 app.py 用 User.query.get(applicant_id) 反查用户名。
+    """
+
+    # __bind_key__ 指定这张表存到哪个数据库文件（对应 config.py 的 SQLALCHEMY_BINDS）
+    __bind_key__ = "apply"
+    __tablename__ = "add_request"
+
+    id = db.Column(db.Integer, primary_key=True, comment="申请唯一编号")
+
+    # word：申请添加的词条内容（单字/短语/句子/篇名）
+    word = db.Column(
+        db.String(512), nullable=False, comment="申请添加的词条内容（单字/短语/句子/篇名）"
+    )
+
+    # category：词条类别，四种取值，与展示库一致
+    category = db.Column(
+        db.String(20), nullable=False,
+        comment="词条类别：single_char/phrase/sentence/long_text"
+    )
+
+    # 拼音 -> 完整拼音 + 声母、韵母、声调
+    pinyin = db.Column(db.String(128), default="", comment="完整拼音（如 wǒ）")
+    shengmu = db.Column(db.String(32), default="", comment="声母")
+    yunmu = db.Column(db.String(32), default="", comment="韵母")
+    shengdiao = db.Column(db.String(8), default="", comment="声调")
+
+    # applicant_id：申请人 id（对应展示库 user 表的 id，跨库不设外键）
+    applicant_id = db.Column(db.Integer, comment="申请人 id（对应 user 表）")
+
+    # created_at：申请时间
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, comment="申请时间")
+
+    # status：审核状态，三种取值
+    # pending（待审核）→ approved（已通过，词条已加入展示库）或 rejected（已拒绝）
+    status = db.Column(
+        db.String(20), default="pending",
+        comment="审核状态：pending/approved/rejected"
+    )
+
+    # reject_reason：拒绝原因（仅管理员拒绝时填写，rejected 状态下使用）
+    reject_reason = db.Column(
+        db.String(500), default="", comment="拒绝原因（管理员拒绝时填写）"
+    )
+
+    def __repr__(self):
+        return f"<AddRequest {self.word} ({self.status})>"
+
+
+# ============================================================================
+# 模型五：修改申请记录表（ModifyRequest）— 第三个数据库
+# ============================================================================
+class ModifyRequest(db.Model):
+    """
+    修改申请模型 — 用户在前台申请"修改"某个已有词条时，申请信息记在这里。
+
+    与添加申请（AddRequest）的区别：
+      - AddRequest 是申请"添加"新词条，只填少量字段（word/拼音/类别）；
+      - ModifyRequest 是申请"修改"展示库中已存在的词条，
+        所以申请表里存的是修改后的【完整词条信息】（含上古音、中古音、
+        反切、拼音等全部字段），审核通过后由管理员覆盖写入展示库 entry。
+
+    申请流程（与第二个库一致）：
+      用户提交申请 → 状态 pending
+      → 管理员审核通过 → 状态 approved，修改应用到展示库 entry
+      → 管理员拒绝     → 状态 rejected，并填写拒绝原因
+
+    说明：
+      - entry_id 指明要修改展示库中的哪一条词条（对应 entry.id）；
+        SQLite 不支持跨文件外键，故不设外键约束，
+        审核时用 Entry.query.get(entry_id) 反查原词条做对照。
+      - 其余字段与展示库 entry 完全一致，存的是"修改后的目标值"。
+    """
+
+    # __bind_key__ 指定这张表存到哪个数据库文件（对应 config.py 的 SQLALCHEMY_BINDS）
+    __bind_key__ = "modify"
+    __tablename__ = "modify_request"
+
+    id = db.Column(db.Integer, primary_key=True, comment="申请唯一编号")
+
+    # entry_id：要修改的展示库词条 id（对应 entry 表，跨库不设外键）
+    entry_id = db.Column(db.Integer, comment="目标词条 id（对应展示库 entry 表）")
+
+    # word / category：修改后的词条内容与类别
+    word = db.Column(
+        db.String(512), nullable=False, comment="词条内容（修改后的值）"
+    )
+    category = db.Column(
+        db.String(20), nullable=False,
+        comment="词条类别：single_char/phrase/sentence/long_text"
+    )
+
+    # 上古音音韵地位 - 2个字段：纽（声纽）、韵（韵部）
+    old_niu = db.Column(db.String(32), default="", comment="上古音-纽（声纽）")
+    old_yun = db.Column(db.String(32), default="", comment="上古音-韵（韵部）")
+
+    # 中古音音韵地位 - 6个字段：摄、等、呼、调、韵、纽
+    mid_she = db.Column(db.String(32), default="", comment="中古音-摄")
+    mid_deng = db.Column(db.String(16), default="", comment="中古音-等")
+    mid_hu = db.Column(db.String(16), default="", comment="中古音-呼")
+    mid_diao = db.Column(db.String(16), default="", comment="中古音-调")
+    mid_yun = db.Column(db.String(32), default="", comment="中古音-韵")
+    mid_niu = db.Column(db.String(32), default="", comment="中古音-纽")
+
+    # 反切
+    fanqie_shang = db.Column(db.String(16), default="", comment="反切上字")
+    fanqie_xia = db.Column(db.String(16), default="", comment="反切下字")
+
+    # 拼音 -> 完整拼音 + 声母、韵母、声调
+    pinyin = db.Column(db.String(128), default="", comment="完整拼音（如 wǒ）")
+    shengmu = db.Column(db.String(32), default="", comment="声母")
+    yunmu = db.Column(db.String(32), default="", comment="韵母")
+    shengdiao = db.Column(db.String(8), default="", comment="声调")
+
+    # applicant_id：申请人 id（对应展示库 user 表的 id，跨库不设外键）
+    applicant_id = db.Column(db.Integer, comment="申请人 id（对应 user 表）")
+
+    # created_at：申请时间
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, comment="申请时间")
+
+    # status：审核状态，三种取值
+    # pending（待审核）→ approved（已通过，修改已应用到展示库）或 rejected（已拒绝）
+    status = db.Column(
+        db.String(20), default="pending",
+        comment="审核状态：pending/approved/rejected"
+    )
+
+    # reject_reason：拒绝原因（仅管理员拒绝时填写，rejected 状态下使用）
+    reject_reason = db.Column(
+        db.String(500), default="", comment="拒绝原因（管理员拒绝时填写）"
+    )
+
+    def __repr__(self):
+        return f"<ModifyRequest entry={self.entry_id} -> {self.word} ({self.status})>"
 
 
 # ============================================================================
@@ -321,5 +457,9 @@ def init_db(app):
     db.init_app(app)
     with app.app_context():
         # create_all() 检查所有用 db.Model 定义的类，
-        # 把它们映射为数据库表，如果表不存在就创建
+        # 把它们映射为数据库表，如果表不存在就创建。
+        # 配置了 SQLALCHEMY_BINDS 后，会分别在三个库文件中建表：
+        #   dialect.db          → user / entry / dialect_record（展示库）
+        #   dialect_apply.db    → add_request（添加申请）
+        #   dialect_modify.db   → modify_request（修改申请）
         db.create_all()
