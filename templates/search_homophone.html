@@ -1,0 +1,131 @@
+<!--
+============================================================================
+search_homophone.html — 同音字表（仅语料贡献人可见）
+============================================================================
+性能优化版：顶部韵母导航（chip，带字数），每次只渲染选中的一个韵母，
+避免一次性渲染全部 3000+ 字导致卡顿。
+
+结构（每个韵母）：
+  零声母  [55]都  [53]督  [22]嘟  [24]镀
+  t       [53]土  [53]吐  [24]兔
+  d       [55]都  [22]读  [24]杜  [24]度
+  ...
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}同音字表 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">同音字表</h1>
+    <p class="page-desc">
+        按「<strong>韵母 → 声母 → 声调</strong>」三层结构，共 {{ total_yunmu }} 个韵母。
+        字前的 <span class="tone-mark">[55]</span> 表示调值。
+    </p>
+
+    <!-- 韵母导航：点击只加载该韵母 -->
+    <div class="yunmu-nav">
+        {% for item in nav %}
+        <a href="{{ url_for('search_homophone', yunmu=item.yunmu) }}"
+           class="yunmu-chip {% if item.yunmu == current_yunmu %}active{% endif %}"
+           title="{{ item.count }} 字">
+            {{ item.yunmu }}<span class="chip-count">{{ item.count }}</span>
+        </a>
+        {% endfor %}
+    </div>
+
+    {% if current_yunmu %}
+    <div class="search-panel">
+        <h2>
+            韵母 <span class="yunmu-badge">{{ current_yunmu }}</span>
+            <span class="form-hint" style="font-weight:normal;">
+                {{ rows|length }} 个声母 · {{ total_words }} 字
+            </span>
+        </h2>
+        <div class="homophone-body">
+            {% for row in rows %}
+            <div class="homophone-row">
+                <span class="homophone-shengmu" title="{{ row.shengmu }}">{{ row.shengmu }}</span>
+                <span class="homophone-words">
+                    {% for item in row.words %}
+                    <span class="char-tone">
+                        <sup class="tone-mark" title="{{ item.tone_label }}（{{ item.tone }}）">[{{ item.tone }}]</sup>{{ item.word }}
+                    </span>
+                    {% endfor %}
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="empty-state"><p>暂无同音字数据。</p></div>
+    {% endif %}
+</div>
+
+<style>
+.yunmu-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+.yunmu-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 3px 12px;
+    border: 1px solid var(--border, #e5e5e5);
+    border-radius: 16px;
+    text-decoration: none;
+    color: var(--text, #333);
+    font-size: 0.95em;
+    transition: all 0.15s;
+}
+.yunmu-chip:hover { border-color: var(--primary, #1a73e8); color: var(--primary, #1a73e8); }
+.yunmu-chip.active {
+    background: var(--primary, #1a73e8);
+    color: #fff;
+    border-color: var(--primary, #1a73e8);
+}
+.chip-count { font-size: 0.75em; opacity: 0.7; }
+.homophone-row {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 6px 4px;
+    border-bottom: 1px dashed var(--border, #e5e5e5);
+}
+.homophone-row:last-child { border-bottom: none; }
+.homophone-shengmu {
+    flex: 0 0 72px;
+    font-weight: bold;
+    font-size: 1.05em;
+    color: var(--primary, #1a73e8);
+    text-align: center;
+}
+.homophone-words {
+    flex: 1;
+    line-height: 2.2;
+    letter-spacing: 3px;
+}
+.char-tone { white-space: nowrap; margin-right: 12px; }
+.tone-mark {
+    color: #888;
+    font-size: 0.65em;
+    font-weight: normal;
+    letter-spacing: 0;
+    margin-right: 1px;
+    vertical-align: super;
+}
+.yunmu-badge {
+    display: inline-block;
+    background: var(--primary, #1a73e8);
+    color: #fff;
+    padding: 2px 12px;
+    border-radius: 14px;
+    font-size: 1em;
+    letter-spacing: 1px;
+    margin-left: 4px;
+}
+</style>
+{% endblock %}

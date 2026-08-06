@@ -27,6 +27,12 @@ search.html — 搜索主页面
            class="search-tab {% if search_mode == 'pinyin' %}active{% endif %}">
             按拼音搜索
         </a>
+        {% if current_user.is_reviewer %}
+        <a href="{{ url_for('search_homophone') }}"
+           class="search-tab {% if search_mode == 'homophone' %}active{% endif %}">
+            同音字表
+        </a>
+        {% endif %}
     </div>
 
     {% if search_mode == 'entry' %}

@@ -859,6 +859,89 @@ def search_pinyin():
     )
 
 
+@app.route("/search/homophone")
+@login_required
+@reviewer_required
+def search_homophone():
+    """
+    同音字表 — 仅语料贡献人可见。
+
+    按「韵母 → 声母 → 声调」三层结构展示同音字（不按拼音）：
+      第一层：韵母（如 u/i/a/ie/uan...）—— 大组
+      第二层：声母（如 b/p/m/f...）—— 一个声母占一行
+      第三层：字前面用 [声调] 上标（如 [55][35][214][51]）区分同声母同韵母下的不同声调
+
+    性能优化：顶部韵母导航（chip，带字数），每次只渲染选中的一个韵母，
+    避免一次性渲染全部 3000+ 字导致页面卡顿。
+    """
+    entries = Entry.query.filter(Entry.category == "single_char").all()
+
+    # 按 韵母 -> 声母 -> 声调 -> [字]
+    yunmu_groups = {}
+    for e in entries:
+        sm = e.shengmu or ""
+        ym = e.yunmu or ""
+        sd = e.shengdiao or ""
+        if not ym or not sd:
+            continue
+        ym_data = yunmu_groups.setdefault(ym, {})
+        sd_data = ym_data.setdefault(sm, {})
+        sd_data.setdefault(sd, []).append(e.word)
+
+    tone_order = {"55": 0, "35": 1, "214": 2, "51": 3}
+    tone_label = {"55": "阴平", "35": "阳平", "214": "上声", "51": "去声"}
+
+    # 韵母列表：按包含字数降序，带字数（导航用）
+    yunmu_list = sorted(
+        yunmu_groups.items(),
+        key=lambda kv: (-sum(len(words) for sm in kv[1].values()
+                              for words in sm.values()), kv[0]),
+    )
+    nav = [
+        {"yunmu": ym, "count": sum(len(words) for sm in sm_data.values()
+                                    for words in sm.values())}
+        for ym, sm_data in yunmu_list
+    ]
+
+    # 当前选中的韵母（默认字数最多的第一个）
+    current = request.args.get("yunmu", "").strip()
+    if current not in yunmu_groups:
+        current = nav[0]["yunmu"] if nav else ""
+
+    # 只构建当前韵母的行
+    rows = []
+    total_words = 0
+    if current:
+        sm_data = yunmu_groups[current]
+        for sm, sd_data in sm_data.items():
+            words_with_tone = []
+            for sd in sorted(sd_data.keys(),
+                             key=lambda t: (tone_order.get(t, 9), t)):
+                for w in sorted(sd_data[sd]):
+                    words_with_tone.append({
+                        "word": w,
+                        "tone": sd,
+                        "tone_label": tone_label.get(sd, "其他"),
+                    })
+                    total_words += 1
+            rows.append({
+                "shengmu": sm if sm else "零声母",
+                "is_null": not sm,
+                "words": words_with_tone,
+            })
+        # 声母排序：空声母（零声母）置顶，其余按声母字母序
+        rows.sort(key=lambda r: (0 if r["is_null"] else 1, r["shengmu"]))
+
+    return render_template(
+        "search_homophone.html",
+        nav=nav,
+        current_yunmu=current,
+        rows=rows,
+        total_words=total_words,
+        total_yunmu=len(nav),
+    )
+
+
 @app.route("/search/ipa")
 @login_required
 def search_ipa():
