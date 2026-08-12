@@ -40,34 +40,31 @@ search_ipa_results.html — 国际音标搜索结果页（同音字检索）
                     </tr>
                 </thead>
                 <tbody>
-                    {% for rec in records %}
+                    {% for item in records %}
                     <tr>
                         <td>
-                            <a href="{{ url_for('entry_detail', entry_id=rec.entry.id) }}">
-                                {{ rec.entry.word }}
+                            {% if item.entry %}
+                            <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}">
+                                {{ item.entry.word }}
                             </a>
+                            {% else %}-{% endif %}
                         </td>
-                        <td>
-                            {% if rec.entry.category == 'single_char' %}单字
-                            {% elif rec.entry.category == 'phrase' %}短语
-                            {% elif rec.entry.category == 'sentence' %}句子
-                            {% else %}长篇{% endif %}
-                        </td>
-                        <td>{{ rec.dialect_region }}</td>
-                        <td>{{ rec.entry.shengmu }}</td>
-                        <td>{{ rec.entry.yunmu }}</td>
-                        <td>{{ rec.entry.shengdiao }}</td>
-                        <td>{{ rec.entry.fanqie_shang }}</td>
-                        <td>{{ rec.entry.fanqie_xia }}</td>
-                        <td class="ipa-text">{{ rec.ipa }}</td>
-                        <td>{{ rec.entry.old_niu }}</td>
-                        <td>{{ rec.entry.old_yun }}</td>
-                        <td>{{ rec.entry.mid_she }}</td>
-                        <td>{{ rec.entry.mid_deng }}</td>
-                        <td>{{ rec.entry.mid_hu }}</td>
-                        <td>{{ rec.entry.mid_diao }}</td>
-                        <td>{{ rec.entry.mid_yun }}</td>
-                        <td>{{ rec.entry.mid_niu }}</td>
+                        <td>{% if item.entry %}单字{% else %}-{% endif %}</td>
+                        <td>{{ item.record.dialect_region }}</td>
+                        <td>{{ item.entry.shengmu if item.entry else '' }}</td>
+                        <td>{{ item.entry.yunmu if item.entry else '' }}</td>
+                        <td>{{ item.entry.shengdiao if item.entry else '' }}</td>
+                        <td>{{ item.entry.fanqie_shang if item.entry else '' }}</td>
+                        <td>{{ item.entry.fanqie_xia if item.entry else '' }}</td>
+                        <td class="ipa-text">{{ item.record.ipa }}</td>
+                        <td>{{ item.entry.old_niu if item.entry else '' }}</td>
+                        <td>{{ item.entry.old_yun if item.entry else '' }}</td>
+                        <td>{{ item.entry.mid_she if item.entry else '' }}</td>
+                        <td>{{ item.entry.mid_deng if item.entry else '' }}</td>
+                        <td>{{ item.entry.mid_hu if item.entry else '' }}</td>
+                        <td>{{ item.entry.mid_diao if item.entry else '' }}</td>
+                        <td>{{ item.entry.mid_yun if item.entry else '' }}</td>
+                        <td>{{ item.entry.mid_niu if item.entry else '' }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

@@ -11,23 +11,61 @@ search_results.html — 条目搜索结果页
     <h1 class="page-title">搜索结果</h1>
     <p class="form-hint">
         搜索"<strong>{{ keyword }}</strong>"
-        {% if category %} | 类别：{{ category }}{% endif %}
+        {% if category %} | 类别：
+            {% if category == 'single_char' %}单字
+            {% elif category == 'phrase' %}短语
+            {% elif category == 'sentence' %}句子
+            {% elif category == 'long_text' %}长篇语料
+            {% endif %}
+        {% else %} | 类别：全部（单字/短语/句子）{% endif %}
+        | 共 <strong>{{ total }}</strong> 条
     </p>
 
     {% if results %}
         {% for item in results %}
+
+        {% if item.type == 'phrase' %}
+        <!-- ==================== 短语结果 ==================== -->
+        <div class="result-card">
+            <div class="result-header">
+                <span class="result-word">{{ item.phrase.word }}</span>
+                <span class="entry-category-tag">短语</span>
+                <div class="entry-phonology">
+                    <span class="phonology-item"><strong>拼音：</strong>{{ item.phrase.pinyin or '-' }}</span>
+                    <span class="phonology-item"><strong>变调拼音：</strong>{{ item.phrase.pinyin_trans or '-' }}</span>
+                </div>
+            </div>
+            {% if item.phrase.updated_by_name %}
+            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
+                最后修改：{{ item.phrase.updated_by_name }}{% if item.phrase.updated_at %}（{{ item.phrase.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
+            </p>
+            {% endif %}
+            <p class="form-hint">短语暂无方言读音关联</p>
+        </div>
+
+        {% elif item.type == 'sentence' %}
+        <!-- ==================== 句子结果 ==================== -->
+        <div class="result-card">
+            <div class="result-header">
+                <span class="result-word">{{ item.sentence.word }}</span>
+                <span class="entry-category-tag">句子</span>
+            </div>
+            {% if item.sentence.updated_by_name %}
+            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
+                最后修改：{{ item.sentence.updated_by_name }}{% if item.sentence.updated_at %}（{{ item.sentence.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
+            </p>
+            {% endif %}
+            <p class="form-hint">句子暂无方言读音关联</p>
+        </div>
+
+        {% else %}
+        <!-- ==================== 词条结果（单字/长篇语料） ==================== -->
         <div class="result-card">
             <div class="result-header">
                 <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}" class="result-word">
                     {{ item.entry.word }}
                 </a>
-                <span class="entry-category-tag">
-                    {% if item.entry.category == 'single_char' %}单字
-                    {% elif item.entry.category == 'phrase' %}短语
-                    {% elif item.entry.category == 'sentence' %}句子
-                    {% elif item.entry.category == 'long_text' %}长篇语料
-                    {% endif %}
-                </span>
+                <span class="entry-category-tag">单字</span>
                 <a href="{{ url_for('apply_modify_page', entry_id=item.entry.id) }}"
                    class="btn btn-sm btn-outline" style="margin-left:8px;">数据有问题/我要修改</a>
                 {% if item.entry.pinyin %}
@@ -42,12 +80,10 @@ search_results.html — 条目搜索结果页
                     <span class="phonology-item"><strong>声调：</strong>{{ item.entry.shengdiao }}</span>
                 </div>
                 {% endif %}
-                {% if item.entry.category == 'single_char' %}
                 <div class="entry-phonology">
                     <span class="phonology-item"><strong>上古音：</strong>{{ item.entry.old_niu }}{{ item.entry.old_yun }}</span>
                     <span class="phonology-item"><strong>中古音：</strong>{{ item.entry.mid_she }}{{ item.entry.mid_deng }}{{ item.entry.mid_hu }}{{ item.entry.mid_diao }}{{ item.entry.mid_yun }}{{ item.entry.mid_niu }}</span>
                 </div>
-                {% endif %}
             </div>
 
             {% if item.entry.updated_by_name %}
@@ -83,24 +119,25 @@ search_results.html — 条目搜索结果页
             <p class="form-hint">暂无方言数据</p>
             {% endif %}
         </div>
+        {% endif %}
         {% endfor %}
 
         <!-- 分页导航 -->
-        {% if pagination and pagination.pages > 1 %}
+        {% if pages > 1 %}
         <div class="pagination">
-            {% if pagination.has_prev %}
-            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=pagination.prev_num) }}"
+            {% if has_prev %}
+            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=page-1) }}"
                class="btn btn-outline">&laquo; 上一页</a>
             {% endif %}
-            <span class="page-info">{{ pagination.page }} / {{ pagination.pages }}</span>
-            {% if pagination.has_next %}
-            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=pagination.next_num) }}"
+            <span class="page-info">{{ page }} / {{ pages }}</span>
+            {% if has_next %}
+            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=page+1) }}"
                class="btn btn-outline">下一页 &raquo;</a>
             {% endif %}
         </div>
         {% endif %}
 
-        <!-- 导出 -->
+        <!-- 导出（仅词条数据有效） -->
         <div class="export-actions">
             <a href="{{ url_for('export_csv', keyword=keyword, category=category) }}" class="btn btn-outline">
                 导出 CSV
@@ -111,10 +148,12 @@ search_results.html — 条目搜索结果页
         </div>
     {% else %}
         <div class="empty-state">
-            <p>未找到与"{{ keyword }}"匹配的词条。</p>
+            <p>未找到与"{{ keyword }}"匹配的内容。</p>
+            {% if category in ('', 'single_char') %}
             <a href="{{ url_for('apply_add_page', word=keyword) }}" class="btn btn-primary">
                 去添加这个词条
             </a>
+            {% endif %}
         </div>
     {% endif %}
 </div>

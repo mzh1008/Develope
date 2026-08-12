@@ -220,14 +220,7 @@ class Entry(db.Model):
 
     id = db.Column(db.Integer, primary_key=True, comment="词条唯一编号")
     word = db.Column(
-        db.String(512), nullable=False, comment="词条内容（单字/短语/句子/篇名）"
-    )
-
-    # category：词条类别
-    # 四种取值：single_char（单字）、phrase（短语）、sentence（句子）、long_text（长篇语料）
-    category = db.Column(
-        db.String(20), nullable=False,
-        comment="词条类别：single_char/phrase/sentence/long_text"
+        db.String(512), nullable=False, comment="词条内容（单字）"
     )
 
     # 上古音音韵地位 - 2个字段：纽（声纽）、韵（韵部）
@@ -272,11 +265,9 @@ class Entry(db.Model):
         db.DateTime, default=datetime.utcnow, comment="创建时间"
     )
 
-    # 关联到 DialectRecord
-    # 一个词条可以有多个方言记录（比如"一"在北京话、广州话、上海话中的读音）
-    dialect_records = db.relationship(
-        "DialectRecord", backref="entry", lazy="dynamic"
-    )
+    # 注意：方言记录不再通过 ORM relationship 关联（dialect_record 已是多态关联，
+    # 通过 target_id + category 指向 entry / phrase_raw / sentence_raw，
+    # 查询时按 category 手动查对应表，见 app 层逻辑）。
 
     @property
     def updated_by_name(self):
@@ -289,6 +280,76 @@ class Entry(db.Model):
     def __repr__(self):
         return f"<Entry {self.word} ({self.category})>"
 
+class Phrase_Raw(db.Model):
+    """短语模型 — 存短语本身的内容与拼音（独立于单字的 entry 表）。
+
+    注意：短语的方言读音记录不通过 ORM relationship 关联，
+    方言记录表（DialectRecord）后续通过 category + 通用 id 列与短语关联，
+    查询时按类型手动查对应表（见 app 层逻辑）。
+    """
+    __tablename__ = "phrase_raw"
+    __table_args__ = (
+        db.UniqueConstraint("word", "pinyin", name="uq_phrase_raw_word_pinyin"),
+    )
+    id = db.Column(db.Integer, primary_key=True, comment="短语唯一编号")
+    word = db.Column(db.String(512), nullable=False, comment="短语内容")
+    pinyin = db.Column(db.String(512), default="", comment="完整拼音")
+    pinyin_trans = db.Column(db.String(512), default="", comment="变调拼音")
+
+    contributor_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
+    )
+
+    updated_by = db.Column(db.Integer, comment="最后修改人 id（对应 user 表）")
+    updated_at = db.Column(db.DateTime, comment="最后修改时间")
+
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="创建时间"
+    )
+
+    @property
+    def updated_by_name(self):
+        """最后修改人姓名（模板中直接使用：{{ phrase.updated_by_name }}）"""
+        if not self.updated_by:
+            return ""
+        user = User.query.get(self.updated_by)
+        return user.username if user else f"用户#{self.updated_by}"
+
+    def __repr__(self):
+        return f"<Phrase_Raw {self.word}>"
+
+class Sentence_Raw(db.Model):
+
+    __tablename__ = "sentence_raw"
+    # 句子不使用拼音（与单字/短语格式不同），仅内容唯一约束
+    __table_args__ = (
+        db.UniqueConstraint("word", name="uq_sentence_raw_word"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True, comment="句子唯一编号")
+    word = db.Column(db.String(512), nullable=False, comment="句子内容")
+
+    contributor_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
+    )
+
+    updated_by = db.Column(db.Integer, comment="最后修改人 id（对应 user 表）")
+    updated_at = db.Column(db.DateTime, comment="最后修改时间")
+
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="创建时间"
+    )
+
+    @property
+    def updated_by_name(self):
+        """最后修改人姓名（模板中直接使用：{{ sentence.updated_by_name }}）"""
+        if not self.updated_by:
+            return ""
+        user = User.query.get(self.updated_by)
+        return user.username if user else f"用户#{self.updated_by}"
+
+    def __repr__(self):
+        return f"<Sentence_Raw {self.word}>"
 
 # ============================================================================
 # 模型三：方言记录表（DialectRecord）
@@ -312,11 +373,15 @@ class DialectRecord(db.Model):
 
     id = db.Column(db.Integer, primary_key=True, comment="记录唯一编号")
 
-    # entry_id：这个记录属于哪个词条（外键）
-    # db.ForeignKey('entry.id') 建立了到 entry 表的引用
-    # 数据库会保证：如果 entry 里没有某个 id，这里就不能引用它（参照完整性）
-    entry_id = db.Column(
-        db.Integer, db.ForeignKey("entry.id"), nullable=False, comment="所属词条编号"
+    # 多态关联：一条方言记录可以指向 单字(entry)/短语(phrase_raw)/句子(sentence_raw)
+    # category 标注指向哪张表，target_id 存对应表里的记录 id（不设外键约束，
+    # 因为 target_id 可能指向三张不同表的 id）。
+    category = db.Column(
+        db.String(20), default="single_char",
+        comment="指向类型：single_char/phrase/sentence"
+    )
+    target_id = db.Column(
+        db.Integer, nullable=False, comment="指向词条 id（按 category 查对应表）"
     )
 
     # dialect_region：方言区/方言点名称

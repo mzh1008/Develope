@@ -73,7 +73,7 @@ from werkzeug.utils import secure_filename
 # ---------------------------------------------------------------------------
 from config import Config            # 配置类
 from models import (
-    db, User, Entry, DialectRecord,  # 展示库模型（dialect.db）
+    db, User, Entry, Phrase_Raw, Sentence_Raw, DialectRecord,  # 展示库模型（dialect.db）
     AddRequest, ModifyRequest,       # 申请库模型（dialect_apply.db / dialect_modify.db）
     ContributorApply, ContributorVote,  # 语料贡献者申请库（dialect_contributor.db）
     strip_tone,                      # 拼音去声调（维护 pinyin_no_tone）
@@ -719,77 +719,91 @@ def search_entry():
 
     搜索逻辑：
       1. 获取用户选择的类别和输入的关键词
-      2. 在 Entry 表中模糊搜索（LIKE 查询）
-      3. 找到匹配的词条后，连带查出每个词条在各方言区的读音信息
-      4. 按方言区分组展示（方便折叠浏览）
+      2. 按类别跨表模糊搜索（LIKE 查询）：
+          类别=全部   → 全库搜索：单字/长篇语料（entry 表）+ 短语（phrase_raw 表）+ 句子（sentence_raw 表）
+          类别=短语   → 只搜短语表
+          类别=句子   → 只搜句子表
+          类别=单字/长篇语料 → 只搜 entry 表
+      3. entry 类型的词条连带查出各方言区的读音信息，按方言区分组展示
+      4. 短语/句子展示内容+拼音，暂无方言读音关联
+      5. 合并结果后内存分页（数据量小，跨表分页最简单可靠）
 
     技术说明 — 模糊搜索：
       SQL 的 LIKE '%关键词%' 表示只要包含关键词就匹配
       比如搜"一"，会匹配到"一"、"一百"、"一一对应"等
     """
     # 获取搜索参数
-    category = request.args.get("category", "").strip()      # 词条类别
+    category = request.args.get("category", "").strip()      # 词条类别：''全部 / single_char / phrase / sentence
     keyword = request.args.get("keyword", "").strip()         # 搜索关键词
-    dialect_filter = request.args.get("dialect", "").strip()  # 方言区筛选（可选）
+    dialect_filter = request.args.get("dialect", "").strip()  # 方言区筛选（可选，仅 entry 类型生效）
     page = request.args.get("page", 1, type=int)              # 当前页码
 
     if not keyword:
         flash("请输入要搜索的内容。", "warning")
         return redirect(url_for("search"))
 
-    # 构建查询
-    # Entry.query 是 SQLAlchemy 的查询对象
-    # filter() 相当于 SQL 的 WHERE，可以链式调用
-    query = Entry.query.filter(
-        Entry.word.contains(keyword),  # 词条包含关键词（模糊匹配）
-    )
+    # 本次要搜索哪些表（entry 表现只含单字；短语/句子在独立表）
+    search_entry_tbl = category in ("", "single_char")
+    search_phrase_tbl = category in ("", "phrase")
+    search_sentence_tbl = category in ("", "sentence")
 
-    # 如果用户选了类别，进一步过滤
-    if category:
-        query = query.filter(Entry.category == category)
+    results = []  # 混合结果：{type: entry/phrase/sentence, ...}
 
-    # 分页
-    # paginate() 把结果分成多页
-    # page: 第几页
-    # per_page: 每页多少条
-    # error_out=False: 如果页码超出范围不报错，返回空列表
-    entries_page = query.order_by(Entry.word).paginate(
-        page=page,
-        per_page=app.config["ITEMS_PER_PAGE"],
-        error_out=False,
-    )
-
-    # 组织数据：为每个词条查出它在各方言区的读音记录
-    results = []
-    for entry in entries_page.items:
-        records_query = DialectRecord.query.filter(
-            DialectRecord.entry_id == entry.id,
-        )
-        if dialect_filter:
-            records_query = records_query.filter(
-                DialectRecord.dialect_region.contains(dialect_filter)
+    # ---- 1. entry 表（单字，含方言读音分组）----
+    if search_entry_tbl:
+        query = Entry.query.filter(Entry.word.contains(keyword))
+        for entry in query.order_by(Entry.word).all():
+            records_query = DialectRecord.query.filter(
+                DialectRecord.target_id == entry.id,
+                DialectRecord.category == "single_char",
             )
-        records = records_query.all()
+            if dialect_filter:
+                records_query = records_query.filter(
+                    DialectRecord.dialect_region.contains(dialect_filter)
+                )
+            records_by_region = {}
+            for rec in records_query.all():
+                if rec.dialect_region not in records_by_region:
+                    records_by_region[rec.dialect_region] = []
+                records_by_region[rec.dialect_region].append(rec)
+            results.append({
+                "type": "entry",
+                "entry": entry,
+                "records_by_region": records_by_region,
+            })
 
-        # 按方言区分组
-        # 例如：{"北京官话": [record1, record2], "粤语-广州话": [record3]}
-        records_by_region = {}
-        for rec in records:
-            if rec.dialect_region not in records_by_region:
-                records_by_region[rec.dialect_region] = []
-            records_by_region[rec.dialect_region].append(rec)
+    # ---- 2. 短语表（phrase_raw）----
+    if search_phrase_tbl:
+        for p in Phrase_Raw.query.filter(
+            Phrase_Raw.word.contains(keyword)
+        ).order_by(Phrase_Raw.id).all():
+            results.append({"type": "phrase", "phrase": p})
 
-        results.append({
-            "entry": entry,
-            "records_by_region": records_by_region,
-        })
+    # ---- 3. 句子表（sentence_raw）----
+    if search_sentence_tbl:
+        for s in Sentence_Raw.query.filter(
+            Sentence_Raw.word.contains(keyword)
+        ).order_by(Sentence_Raw.id).all():
+            results.append({"type": "sentence", "sentence": s})
+
+    # ---- 合并结果后内存分页 ----
+    per_page = app.config["ITEMS_PER_PAGE"]
+    total = len(results)
+    pages = max(1, (total + per_page - 1) // per_page)
+    page = min(max(1, page), pages)
+    start = (page - 1) * per_page
+    page_items = results[start:start + per_page]
 
     return render_template(
         "search_results.html",
-        results=results,
+        results=page_items,
         keyword=keyword,
         category=category,
-        pagination=entries_page,
+        total=total,
+        page=page,
+        pages=pages,
+        has_prev=page > 1,
+        has_next=page < pages,
     )
 
 
@@ -874,7 +888,7 @@ def search_homophone():
     性能优化：顶部韵母导航（chip，带字数），每次只渲染选中的一个韵母，
     避免一次性渲染全部 3000+ 字导致页面卡顿。
     """
-    entries = Entry.query.filter(Entry.category == "single_char").all()
+    entries = Entry.query.all()
 
     # 按 韵母 -> 声母 -> 声调 -> [字]
     yunmu_groups = {}
@@ -1002,9 +1016,15 @@ def search_ipa():
         .all()
     ]
 
+    # 多态关联：为每条方言记录附加对应的词条对象（按 target_id 查 entry 表）
+    ipa_items = [
+        {"record": r, "entry": Entry.query.get(r.target_id)}
+        for r in records_page.items
+    ]
+
     return render_template(
         "search_ipa_results.html",
-        records=records_page.items,
+        records=ipa_items,
         ipa_keyword=ipa_keyword,
         match_mode=match_mode,
         search_scope=search_scope,
@@ -1040,7 +1060,8 @@ def entry_detail(entry_id):
 
     # 获取该词条的全部方言记录
     records = DialectRecord.query.filter(
-        DialectRecord.entry_id == entry.id,
+        DialectRecord.target_id == entry.id,
+        DialectRecord.category == "single_char",
     ).order_by(DialectRecord.dialect_region).all()
 
     # 按方言区分组
@@ -1100,9 +1121,8 @@ def _create_modify_request(entry_id, word, category, form):
     if not entry:
         return False, "目标词条不存在。"
     word = word.strip() or entry.word
-    category = category.strip()
-    if category not in ("single_char", "phrase", "sentence", "long_text"):
-        category = entry.category
+    # entry 表现只存放单字，修改申请的类别固定为 single_char
+    category = "single_char"
 
     # 收集本次申请将写入的完整字段
     fields = {
@@ -1245,7 +1265,6 @@ def collect_search_entry():
     多音字（同一字多个拼音）会返回多个条目，前端逐一展示。
     """
     keyword = request.args.get("keyword", "").strip()
-    category = request.args.get("category", "").strip()
 
     if not keyword:
         return jsonify({"exists": False, "entries": [], "matches": []})
@@ -1256,10 +1275,8 @@ def collect_search_entry():
 
     # 模糊匹配：包含关键词的其他词条（供参考）
     q = Entry.query.filter(Entry.word.contains(keyword))
-    if category:
-        q = q.filter(Entry.category == category)
     matches = [
-        {"id": e.id, "word": e.word, "pinyin": e.pinyin, "category": e.category}
+        {"id": e.id, "word": e.word, "pinyin": e.pinyin, "category": "single_char"}
         for e in q.limit(10).all()
         if e.id not in exact_ids
     ]
@@ -1270,7 +1287,7 @@ def collect_search_entry():
         entries_data.append({
             "id": e.id,
             "word": e.word,
-            "category": e.category,
+            "category": "single_char",
             "pinyin": e.pinyin,
             "shengmu": e.shengmu,
             "yunmu": e.yunmu,
@@ -1409,7 +1426,6 @@ def approve_add_request(req_id):
 
     entry = Entry(
         word=req.word,
-        category=req.category,
         pinyin=req.pinyin,
         shengmu=req.shengmu,
         yunmu=req.yunmu,
@@ -1460,7 +1476,6 @@ def approve_modify_request(req_id):
         return redirect(url_for("review_modify_requests"))
 
     entry.word = req.word
-    entry.category = req.category
     entry.pinyin = req.pinyin
     entry.old_niu = req.old_niu
     entry.old_yun = req.old_yun
@@ -1522,13 +1537,14 @@ def reject_modify_request(req_id):
 def edit_entry(entry_id):
     """编辑词条及所有关联方言记录（仅审核员可操作）"""
     entry = Entry.query.get_or_404(entry_id)
-    records = DialectRecord.query.filter_by(entry_id=entry.id).order_by(
+    records = DialectRecord.query.filter_by(
+        target_id=entry.id, category="single_char"
+    ).order_by(
         DialectRecord.dialect_region
     ).all()
 
     if request.method == "POST":
         word = request.form.get("word", "").strip()
-        category = request.form.get("category", "").strip()
         pinyin = request.form.get("pinyin", "").strip()
         shengmu = request.form.get("shengmu", "").strip()
         yunmu = request.form.get("yunmu", "").strip()
@@ -1548,12 +1564,7 @@ def edit_entry(entry_id):
             flash("词条内容不能为空。", "warning")
             return render_template("edit_entry.html", entry=entry, records=records)
 
-        if category not in ("single_char", "phrase", "sentence", "long_text"):
-            flash("无效的类别。", "warning")
-            return render_template("edit_entry.html", entry=entry, records=records)
-
         entry.word = word
-        entry.category = category
         entry.pinyin = pinyin
         entry.shengmu = shengmu
         entry.yunmu = yunmu
@@ -1623,7 +1634,9 @@ def delete_entry(entry_id):
     entry = Entry.query.get_or_404(entry_id)
 
     # 先删除所有关联的方言记录及其音频文件
-    records = DialectRecord.query.filter_by(entry_id=entry.id).all()
+    records = DialectRecord.query.filter_by(
+        target_id=entry.id, category="single_char"
+    ).all()
     for rec in records:
         if rec.audio_file:
             audio_path = os.path.join(app.config["UPLOAD_FOLDER"], rec.audio_file)
@@ -1680,7 +1693,7 @@ def edit_record(record_id):
         record.ipa = ipa
         db.session.commit()
         flash(f"方言记录（{dialect_region}）已更新。", "success")
-        return redirect(url_for("entry_detail", entry_id=record.entry_id))
+        return redirect(url_for("entry_detail", entry_id=record.target_id))
 
     return render_template("edit_record.html", record=record)
 
@@ -1691,7 +1704,7 @@ def edit_record(record_id):
 def delete_record(record_id):
     """删除单条方言记录及其音频文件（仅审核员可操作）"""
     record = DialectRecord.query.get_or_404(record_id)
-    entry_id = record.entry_id
+    entry_id = record.target_id
 
     if record.audio_file:
         audio_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
@@ -1785,7 +1798,9 @@ def api_entry_records(entry_id):
         "audio_file": "xxx.webm", "audio_url": "/audio/xxx.webm"}, ...]
     """
     entry = Entry.query.get_or_404(entry_id)
-    records = DialectRecord.query.filter_by(entry_id=entry.id).order_by(
+    records = DialectRecord.query.filter_by(
+        target_id=entry.id, category="single_char"
+    ).order_by(
         DialectRecord.dialect_region
     ).all()
     return jsonify([
@@ -1835,7 +1850,8 @@ def api_create_record():
         audio_file.save(audio_path)
 
     rec = DialectRecord(
-        entry_id=entry.id,
+        target_id=entry.id,
+        category="single_char",
         dialect_region=dialect_region,
         ipa=ipa,
         audio_file=audio_filename,
@@ -1846,7 +1862,7 @@ def api_create_record():
     return jsonify({
         "success": True,
         "record_id": rec.id,
-        "message": f"已保存「{entry.word}」在{dialect_region}的方言读音，共 {DialectRecord.query.filter_by(entry_id=entry.id).count()} 条。",
+        "message": f"已保存「{entry.word}」在{dialect_region}的方言读音，共 {DialectRecord.query.filter_by(target_id=entry.id, category='single_char').count()} 条。",
     })
 
 
@@ -1874,14 +1890,20 @@ def export_csv():
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
 
-    # 查询数据（展示库无审核状态，直接查全部；导出总是需要词条信息，先 join）
-    query = DialectRecord.query.join(Entry)
+    # 查询数据（方言记录已多态化：category 标注类型，target_id 指向词条表 id；
+    # 导出目前只处理单字词条，即 category='single_char' 的方言记录）
+    query = DialectRecord.query.filter(
+        DialectRecord.category == "single_char"
+    )
     if keyword:
-        # 通过关联查询：找到词条名包含关键词的方言记录
-        query = query.filter(Entry.word.contains(keyword))
+        # 按词条名过滤：先查匹配的 entry id，再过滤方言记录
+        entry_ids = [e.id for e in Entry.query.filter(
+            Entry.word.contains(keyword)
+        ).all()]
+        query = query.filter(DialectRecord.target_id.in_(entry_ids))
     if category:
-        query = query.filter(Entry.category == category)
-    records = query.order_by(Entry.word, DialectRecord.dialect_region).all()
+        query = query.filter(DialectRecord.category == category)
+    records = query.order_by(DialectRecord.dialect_region).all()
 
     # 在内存中构建 CSV 内容
     # StringIO 是一个"假的文件对象"，数据存在内存里而非硬盘上
@@ -1897,25 +1919,29 @@ def export_csv():
 
     # 写入数据行
     for rec in records:
+        entry = Entry.query.get(rec.target_id)
+        cat_name = {"single_char": "单字", "phrase": "短语",
+                    "sentence": "句子", "long_text": "长篇语料"}.get(
+            rec.category, rec.category)
         writer.writerow(
             [
-                rec.entry.word if rec.entry else "",
-                rec.entry.category if rec.entry else "",
+                entry.word if entry else "",
+                cat_name,
                 rec.dialect_region,
-                rec.entry.pinyin if rec.entry else "",
-                rec.entry.shengmu if rec.entry else "",
-                rec.entry.yunmu if rec.entry else "",
-                rec.entry.shengdiao if rec.entry else "",
-                rec.entry.old_niu if rec.entry else "",
-                rec.entry.old_yun if rec.entry else "",
-                rec.entry.mid_she if rec.entry else "",
-                rec.entry.mid_deng if rec.entry else "",
-                rec.entry.mid_hu if rec.entry else "",
-                rec.entry.mid_diao if rec.entry else "",
-                rec.entry.mid_yun if rec.entry else "",
-                rec.entry.mid_niu if rec.entry else "",
-                rec.entry.fanqie_shang if rec.entry else "",
-                rec.entry.fanqie_xia if rec.entry else "",
+                entry.pinyin if entry else "",
+                entry.shengmu if entry else "",
+                entry.yunmu if entry else "",
+                entry.shengdiao if entry else "",
+                entry.old_niu if entry else "",
+                entry.old_yun if entry else "",
+                entry.mid_she if entry else "",
+                entry.mid_deng if entry else "",
+                entry.mid_hu if entry else "",
+                entry.mid_diao if entry else "",
+                entry.mid_yun if entry else "",
+                entry.mid_niu if entry else "",
+                entry.fanqie_shang if entry else "",
+                entry.fanqie_xia if entry else "",
                 rec.ipa,
                 rec.audio_file,
             ]
@@ -2217,10 +2243,9 @@ def import_confirm(batch_id):
             skip_count += 1
             continue
 
-        # 创建词条（导入为管理员操作，直接进入展示库）
+        # 创建词条（导入为管理员操作，直接进入展示库；entry 表只存单字）
         entry = Entry(
             word=row["word"],
-            category=row["category"],
             pinyin=row.get("pinyin", ""),
             shengmu=row.get("shengmu", ""),
             yunmu=row.get("yunmu", ""),
@@ -2337,13 +2362,18 @@ def export_pdf():
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
 
-    # 查询数据（展示库无审核状态，直接查全部；导出总是需要词条信息，先 join）
-    query = DialectRecord.query.join(Entry)
+    # 查询数据（只导出单字词条的方言记录；多态关联后手动回查 entry）
+    query = DialectRecord.query.filter(
+        DialectRecord.category == "single_char"
+    )
     if keyword:
-        query = query.filter(Entry.word.contains(keyword))
+        entry_ids = [e.id for e in Entry.query.filter(
+            Entry.word.contains(keyword)
+        ).all()]
+        query = query.filter(DialectRecord.target_id.in_(entry_ids))
     if category:
-        query = query.filter(Entry.category == category)
-    records = query.order_by(Entry.word, DialectRecord.dialect_region).all()
+        query = query.filter(DialectRecord.category == category)
+    records = query.order_by(DialectRecord.dialect_region).all()
 
     if not records:
         flash("没有匹配的数据可供导出。", "warning")
@@ -2366,10 +2396,10 @@ def export_pdf():
     table_data = [["词条", "类别", "方言区", "拼音", "声母/韵母/声调",
                    "上古音(纽/韵)", "中古音(摄等呼调韵纽)", "反切", "国际音标"]]
     for rec in records:
-        entry = rec.entry
+        entry = Entry.query.get(rec.target_id)
         table_data.append([
             entry.word if entry else "",
-            cat_map.get(entry.category, "") if entry else "",
+            cat_map.get(rec.category, rec.category),
             rec.dialect_region,
             entry.pinyin if entry else "",
             "/".join(filter(None, [entry.shengmu, entry.yunmu, entry.shengdiao])) if entry else "",

@@ -54,13 +54,7 @@
             {% for entry in random_entries %}
             <a href="{{ url_for('edit_entry', entry_id=entry.id) }}" class="correction-card">
                 <span class="correction-word">{{ entry.word }}</span>
-                <span class="entry-category-tag">
-                    {% if entry.category == 'single_char' %}单字
-                    {% elif entry.category == 'phrase' %}短语
-                    {% elif entry.category == 'sentence' %}句子
-                    {% elif entry.category == 'long_text' %}长篇语料
-                    {% endif %}
-                </span>
+                <span class="entry-category-tag">单字</span>
             </a>
             {% endfor %}
         </div>
@@ -104,7 +98,7 @@ function searchCorrection() {
                 html +=
                     '<li class="entry-result-item">' +
                         '<span class="entry-word">' + entry.word + '</span>' +
-                        '<span class="entry-category-tag">' + categoryLabel(entry.category) + '</span>' +
+                        '<span class="entry-category-tag">单字</span>' +
                         '<a href="/entry/' + entry.id + '/edit" class="btn btn-sm btn-primary">修正</a>' +
                     '</li>';
             });
@@ -114,16 +108,6 @@ function searchCorrection() {
         .catch(error => {
             resultsDiv.innerHTML = '<p class="form-hint" style="color:red;">搜索失败，请重试。</p>';
         });
-}
-
-function categoryLabel(cat) {
-    const map = {
-        'single_char': '单字',
-        'phrase': '短语',
-        'sentence': '句子',
-        'long_text': '长篇语料'
-    };
-    return map[cat] || cat;
 }
 </script>
 {% endblock %}

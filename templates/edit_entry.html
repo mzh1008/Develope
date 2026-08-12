@@ -17,13 +17,8 @@
             </div>
 
             <div class="form-group">
-                <label for="category">类别</label>
-                <select id="category" name="category" required>
-                    <option value="single_char" {% if entry.category == 'single_char' %}selected{% endif %}>单字</option>
-                    <option value="phrase" {% if entry.category == 'phrase' %}selected{% endif %}>短语</option>
-                    <option value="sentence" {% if entry.category == 'sentence' %}selected{% endif %}>句子</option>
-                    <option value="long_text" {% if entry.category == 'long_text' %}selected{% endif %}>长篇语料</option>
-                </select>
+                <label>类别</label>
+                <input type="text" value="单字" class="form-input" disabled>
             </div>
 
             <div class="form-group">
@@ -50,7 +45,6 @@
                 </div>
             </div>
 
-            {% if entry.category == 'single_char' %}
             <h3 style="margin-top:20px;">上古音音韵地位</h3>
             <div class="form-row" style="display:flex; gap:8px;">
                 <div class="form-group" style="flex:1;"><label>纽（声纽）</label><input type="text" name="old_niu" value="{{ entry.old_niu }}" placeholder="如：见母"></div>
@@ -72,7 +66,6 @@
                 <div class="form-group" style="flex:1;"><label>反切上字</label><input type="text" name="fanqie_shang" value="{{ entry.fanqie_shang }}" placeholder="如：居"></div>
                 <div class="form-group" style="flex:1;"><label>反切下字</label><input type="text" name="fanqie_xia" value="{{ entry.fanqie_xia }}" placeholder="如：六"></div>
             </div>
-            {% endif %}
         </div>
 
         <!-- ================================================================

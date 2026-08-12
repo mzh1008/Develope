@@ -31,14 +31,8 @@ apply_modify.html — 修改申请页面
 
             <div class="form-group">
                 <label class="form-label">词条类别</label>
-                <div class="radio-group">
-                    {% for val, label in [('single_char','单字'),('phrase','短语'),('sentence','句子'),('long_text','长篇语料')] %}
-                    <label class="radio-item">
-                        <input type="radio" name="category" value="{{ val }}"
-                               {% if entry.category == val %}checked{% endif %}> {{ label }}
-                    </label>
-                    {% endfor %}
-                </div>
+                <input type="text" class="form-input" value="单字" disabled>
+                <input type="hidden" name="category" value="single_char">
             </div>
 
             <div class="form-group">

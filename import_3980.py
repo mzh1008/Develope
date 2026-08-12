@@ -166,7 +166,6 @@ def main():
             # 多音字的新读音或全新字 → 插入
             entry = Entry(
                 word=item["word"],
-                category="single_char",
                 pinyin=item["pinyin"],
                 shengmu=item["shengmu"],
                 yunmu=item["yunmu"],

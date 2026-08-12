@@ -173,3 +173,13 @@
 | CA3 | 申请界面填申请原因/个人自述，不少于 100 字（前端实时计数 + 后端校验） | ✅ 已实现 |
 | CA4 | 申请提交后，申请人全部信息（账号/邮箱/电话/积分/贡献统计/详细信息/自述）展示给所有语料贡献人 | ✅ 已实现 |
 | CA5 | 投票机制：同意票 ≥ 当前贡献者总数一半（ceil）→ 通过，is_reviewer 置 1；全部投完未达半 → 拒绝；每人一票不可重复 | ✅ 已实现（投票时实时计算贡献者总数） |
+
+## 8. 三表平级 + 方言记录多态化（v1.3 结构改造）✅
+| 编号 | 需求 | 现状 |
+|---|---|---|
+| S1 | entry / phrase_raw / sentence_raw 三表平级，内容字段统一为 word，均含 contributor_id/updated_by/created_at | ✅ migrate_v8 已执行 |
+| S2 | entry 表废除 category 列（只存单字，3898 条不受影响） | ✅ 已删列 |
+| S3 | dialect_record 多态关联：category（single_char/phrase/sentence）+ target_id（指向对应表 id），单字查询统一加 category='single_char' 过滤 | ✅ 已重建表 |
+| S4 | 搜索类别：全部=跨表模糊搜（entry+phrase_raw+sentence_raw）；单字/短语/句子=只搜对应表；long_text 选项移除 | ✅ 已实现 |
+| S5 | 导出 CSV/PDF 适配多态（手动回查 entry，去 join） | ✅ 已改（PDF 需修复 Dialect 环境 Pillow） |
+| S6 | 短语/句子暂无方言读音录入入口（category 列已就绪，待采集端支持） | ⏳ 待接入 |
