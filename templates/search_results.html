@@ -95,6 +95,9 @@ search_results.html — 条目搜索结果页
                 </div>
                 {% endif %}
                 <div class="entry-phonology">
+                    {% if item.entry.gu_shengmu or item.entry.gu_yunmu %}
+                    <span class="phonology-item"><strong>古音：</strong>声母 {{ item.entry.gu_shengmu }} / 韵母 {{ item.entry.gu_yunmu }}</span>
+                    {% endif %}
                     <span class="phonology-item"><strong>上古音：</strong>{{ item.entry.old_niu }}{{ item.entry.old_yun }}</span>
                     <span class="phonology-item"><strong>中古音：</strong>{{ item.entry.mid_she }}{{ item.entry.mid_deng }}{{ item.entry.mid_hu }}{{ item.entry.mid_diao }}{{ item.entry.mid_yun }}{{ item.entry.mid_niu }}</span>
                 </div>

@@ -29,6 +29,9 @@ entry_detail.html — 词条详情页面
         <details style="margin-top:8px;">
             <summary style="cursor:pointer;font-size:0.9rem;color:var(--text-secondary);">查看音韵地位</summary>
             <div class="entry-phonology" style="margin-top:8px;">
+                {% if entry.gu_shengmu or entry.gu_yunmu %}
+                <div><strong>古音：</strong>声母 {{ entry.gu_shengmu }} / 韵母 {{ entry.gu_yunmu }}</div>
+                {% endif %}
                 <div><strong>上古音：</strong>{{ entry.old_niu }}{{ entry.old_yun }}</div>
                 <div><strong>中古音：</strong>{{ entry.mid_she }}{{ entry.mid_deng }}{{ entry.mid_hu }}{{ entry.mid_diao }}{{ entry.mid_yun }}{{ entry.mid_niu }}</div>
             </div>

@@ -227,6 +227,11 @@ class Entry(db.Model):
     old_niu = db.Column(db.String(32), default="", comment="上古音-纽（声纽）")
     old_yun = db.Column(db.String(32), default="", comment="上古音-韵（韵部）")
 
+    # 古音声母/韵母（来自 D3 古今字音对照手册：按 字+音调 对应导入）
+    # 注意与 old_niu/old_yun 区分：古音声韵母是拼音式拆分（如 声母 b、韵母 a）
+    gu_shengmu = db.Column(db.String(32), default="", comment="古音声母（D3手册）")
+    gu_yunmu = db.Column(db.String(32), default="", comment="古音韵母（D3手册）")
+
     # 中古音音韵地位 - 6个字段：摄、等、呼、调、韵、纽
     mid_she = db.Column(db.String(32), default="", comment="中古音-摄")
     mid_deng = db.Column(db.String(16), default="", comment="中古音-等")
@@ -240,11 +245,13 @@ class Entry(db.Model):
     fanqie_xia = db.Column(db.String(16), default="", comment="反切下字")
 
     # 拼音 -> 完整拼音 + 拆分（声母、韵母、声调）
-    pinyin = db.Column(db.String(128), default="", comment="完整拼音（如 wǒ）")
+    # 注意：default=None（而非 ''）——没有现代拼音的条目（如 D3 古音手册补入的字）
+    # 存 NULL，避免 (word, pinyin) 唯一约束把多个 NULL 当 '' 冲突
+    pinyin = db.Column(db.String(128), default=None, comment="完整拼音（如 wǒ）")
     # 冗余列：去声调后的拼音（如 wǒ -> wo），供"按拼音检索"快速匹配，加索引
     pinyin_no_tone = db.Column(db.String(128), default="", comment="去声调拼音（如 wǒ->wo）")
-    shengmu = db.Column(db.String(32), default="", comment="声母")
-    yunmu = db.Column(db.String(32), default="", comment="韵母")
+    shengmu = db.Column(db.String(32), default=None, comment="声母")
+    yunmu = db.Column(db.String(32), default=None, comment="韵母")
     shengdiao = db.Column(db.String(8), default="", comment="声调")
 
     # 维护 pinyin_no_tone：每次给 pinyin 赋值时自动同步（ORM 所有写点生效）
