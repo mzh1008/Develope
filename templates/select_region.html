@@ -1,0 +1,62 @@
+<!--
+============================================================================
+select_region.html — 选择查询的行政区（条目搜索第一步）
+============================================================================
+展示全部行政区（气泡样式，自适应换行），点击某个行政区后
+跳转到查询页面，并按该行政区对应的方言进行检索。
+-->
+{% extends "base.html" %}
+{% block title %}选择行政区 - 方言调查软件{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">请选择查询的行政区</h1>
+    <p class="page-desc">
+        选择行政区后将跳转到查询页面，仅展示该行政区对应方言的数据
+        （共 {{ region_map|length }} 个行政区）
+    </p>
+
+    <!-- 行政区气泡 -->
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 20px;">
+        {% for item in region_map %}
+        <a class="region-chip"
+           href="{{ url_for('search', mode='entry', region=item.region, keyword=prev_keyword, category=prev_category) }}"
+           title="对应方言：{{ item.dialect }}">
+            {{ item.region }}
+        </a>
+        {% endfor %}
+    </div>
+
+    <p class="form-hint">
+        提示：行政区对应的方言种类（如 北京官话 / 西南官话 / 赣语 ...），
+        鼠标悬停在气泡上可查看具体方言区。
+    </p>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<style>
+.region-chip {
+    display: inline-block;
+    padding: 8px 16px;
+    border: 1px solid var(--border, #d0d0d0);
+    border-radius: 999px;               /* 胶囊气泡 */
+    background: var(--bg, #fff);
+    color: var(--text, #333);
+    font-size: 0.95em;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.15s;
+    line-height: 1.4;
+    text-align: center;
+    word-break: keep-all;               /* 行政区名不拆词 */
+}
+.region-chip:hover {
+    border-color: #1976d2;
+    color: #fff;
+    background: #1976d2;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(25, 118, 210, 0.3);
+}
+</style>
+{% endblock %}

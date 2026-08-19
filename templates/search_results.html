@@ -21,6 +21,20 @@ search_results.html — 条目搜索结果页
         | 共 <strong>{{ total }}</strong> 条
     </p>
 
+    {% if region_info %}
+    <!-- 行政区-方言 展示卡 -->
+    <div class="search-panel" style="border-left: 4px solid #1976d2; margin-bottom: 14px;">
+        <h2 style="margin:0 0 6px; font-size:1.05rem;">
+            查询区域：{{ region_info.region }} <span style="color:var(--text-secondary);">--</span>
+            <span style="color:#1976d2;">{{ region_info.dialect }}</span>
+        </h2>
+        <p class="form-hint" style="margin:0;">
+            方言种类：<strong>{{ region_info.type }}</strong>
+            （仅展示该方言的读音数据）
+        </p>
+    </div>
+    {% endif %}
+
     {% if results %}
         {% for item in results %}
 
@@ -126,12 +140,12 @@ search_results.html — 条目搜索结果页
         {% if pages > 1 %}
         <div class="pagination">
             {% if has_prev %}
-            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=page-1) }}"
+            <a href="{{ url_for('search_entry', keyword=keyword, category=category, region=region_info.region if region_info else '', page=page-1) }}"
                class="btn btn-outline">&laquo; 上一页</a>
             {% endif %}
             <span class="page-info">{{ page }} / {{ pages }}</span>
             {% if has_next %}
-            <a href="{{ url_for('search_entry', keyword=keyword, category=category, page=page+1) }}"
+            <a href="{{ url_for('search_entry', keyword=keyword, category=category, region=region_info.region if region_info else '', page=page+1) }}"
                class="btn btn-outline">下一页 &raquo;</a>
             {% endif %}
         </div>
@@ -139,10 +153,10 @@ search_results.html — 条目搜索结果页
 
         <!-- 导出（仅词条数据有效） -->
         <div class="export-actions">
-            <a href="{{ url_for('export_csv', keyword=keyword, category=category) }}" class="btn btn-outline">
+            <a href="{{ url_for('export_csv', keyword=keyword, category=category, region=region_info.region if region_info else '') }}" class="btn btn-outline">
                 导出 CSV
             </a>
-            <a href="{{ url_for('export_pdf', keyword=keyword, category=category) }}" class="btn btn-outline">
+            <a href="{{ url_for('export_pdf', keyword=keyword, category=category, region=region_info.region if region_info else '') }}" class="btn btn-outline">
                 导出 PDF
             </a>
         </div>
@@ -157,6 +171,24 @@ search_results.html — 条目搜索结果页
         </div>
     {% endif %}
 </div>
+
+{% if region_info %}
+<!-- 底部固定：重新选择行政区（不随滚动移动） -->
+<div style="position:fixed; bottom:0; left:0; right:0; z-index:999;
+            padding:12px 16px; background:rgba(255,255,255,0.95);
+            border-top:1px solid var(--border,#e5e5e5);
+            box-shadow:0 -2px 8px rgba(0,0,0,0.08); text-align:center;">
+    <a href="{{ url_for('select_region', keyword=keyword, category=category) }}"
+       class="btn btn-primary" style="min-width:220px;">
+        &#8635; 重新选择行政区
+    </a>
+    <p class="form-hint" style="margin:4px 0 0;">
+        当前查询：{{ region_info.region }} -- {{ region_info.dialect }}（{{ region_info.type }}）
+    </p>
+</div>
+<!-- 给底部留出空间，避免固定条遮住内容 -->
+<div style="height:90px;"></div>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}

@@ -708,7 +708,77 @@ def search():
     # request.args 是 URL 中 ? 后面的参数
     # 比如 /search?mode=ipa → mode 的值为 'ipa'
     search_mode = request.args.get("mode", "entry")  # 默认是条目搜索
-    return render_template("search.html", search_mode=search_mode)
+    # 回显参数（重新选择行政区后回到查询页时保留之前的选择）
+    prev_keyword = request.args.get("keyword", "").strip()
+    prev_category = request.args.get("category", "").strip()
+
+    # 行政区 → 方言转换表
+    with open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "static", "js", "dialect_region_map.json"),
+            encoding="utf-8") as fp:
+        region_map = json.load(fp)
+
+    # ---- 查询区域记忆（session）----
+    # URL 带 region 参数 → 更新记忆；否则用 session 里记住的区域，
+    # 这样在"按词条/国际音标/拼音"三种搜索之间切换时，当前查询区域保持不变。
+    url_region = request.args.get("region", "").strip()
+    if url_region:
+        session["search_region"] = url_region
+    prev_region = session.get("search_region", "").strip()
+
+    # 条目搜索首次进入且没有任何记忆 → 跳转到选区页（之后只要手动点"重新选择"才会再回选区页）
+    if search_mode == "entry" and not prev_region:
+        return redirect(url_for(
+            "select_region",
+            keyword=prev_keyword,
+            category=prev_category,
+        ))
+
+    # 计算当前已选行政区的方言信息（供三种搜索模式展示"当前查询区域"）
+    region_info = None
+    if prev_region:
+        for item in region_map:
+            if item["region"] == prev_region:
+                region_info = item
+                break
+
+    return render_template(
+        "search.html",
+        search_mode=search_mode,
+        prev_region=prev_region,
+        prev_keyword=prev_keyword,
+        prev_category=prev_category,
+        region_map=region_map,
+        region_info=region_info,
+    )
+
+
+@app.route("/search/select-region")
+@login_required
+def select_region():
+    """
+    选择查询的行政区 — 条目搜索的第一步。
+
+    展示全部行政区（59 个）气泡，点击某个行政区后跳转到查询页面，
+    并按该行政区对应的方言进行检索。
+    """
+    # 回显参数（从查询页/结果页跳来时保留关键词与类别）
+    prev_keyword = request.args.get("keyword", "").strip()
+    prev_category = request.args.get("category", "").strip()
+
+    with open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "static", "js", "dialect_region_map.json"),
+            encoding="utf-8") as fp:
+        region_map = json.load(fp)
+
+    return render_template(
+        "select_region.html",
+        region_map=region_map,
+        prev_keyword=prev_keyword,
+        prev_category=prev_category,
+    )
 
 
 @app.route("/search/entry")
@@ -735,12 +805,31 @@ def search_entry():
     # 获取搜索参数
     category = request.args.get("category", "").strip()      # 词条类别：''全部 / single_char / phrase / sentence
     keyword = request.args.get("keyword", "").strip()         # 搜索关键词
-    dialect_filter = request.args.get("dialect", "").strip()  # 方言区筛选（可选，仅 entry 类型生效）
+    dialect_filter = request.args.get("dialect", "").strip()  # 方言区筛选（可选，仅 entry 类型生效，旧文本框兼容）
+    region = request.args.get("region", "").strip()           # 行政区（用户选择的查询范围，如"内蒙古自治区赤峰市"）
     page = request.args.get("page", 1, type=int)              # 当前页码
 
     if not keyword:
         flash("请输入要搜索的内容。", "warning")
         return redirect(url_for("search"))
+
+    # ---- 行政区 → 方言 解析（从转换表 static/js/dialect_region_map.json）----
+    region_info = None  # {"region": 行政区, "dialect": 方言区全称, "type": 方言大类}
+    if region:
+        with open(os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "static", "js", "dialect_region_map.json"),
+                encoding="utf-8") as fp:
+            region_map = json.load(fp)
+        for item in region_map:
+            if item["region"] == region:
+                region_info = item
+                break
+        if region_info is None:
+            flash("未找到该行政区对应的方言信息。", "warning")
+            return redirect(url_for("search"))
+        # 方言大类（如"北京官话-朝峰片"→"北京官话"），用于匹配库中简写
+        region_dialect_type = region_info["type"]
 
     # 本次要搜索哪些表（entry 表现只含单字；短语/句子在独立表）
     search_entry_tbl = category in ("", "single_char")
@@ -757,7 +846,13 @@ def search_entry():
                 DialectRecord.target_id == entry.id,
                 DialectRecord.category == "single_char",
             )
-            if dialect_filter:
+            if region_info:
+                # 仅展示所选行政区对应的方言（库中存简写如"北京官话"，
+                # 转换表为"北京官话-朝峰片"，用大类前缀匹配）
+                records_query = records_query.filter(
+                    DialectRecord.dialect_region.like(region_dialect_type + "%")
+                )
+            elif dialect_filter:
                 records_query = records_query.filter(
                     DialectRecord.dialect_region.contains(dialect_filter)
                 )
@@ -799,6 +894,7 @@ def search_entry():
         results=page_items,
         keyword=keyword,
         category=category,
+        region_info=region_info,
         total=total,
         page=page,
         pages=pages,
