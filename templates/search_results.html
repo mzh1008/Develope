@@ -130,14 +130,19 @@ search_results.html — 条目搜索结果页
                 {% for region, records in item.records_by_region.items() %}
                 <div class="mini-region">
                     <div class="mini-region-header" onclick="toggleMiniRegion(this)">
-                        <span>{{ region }}</span>
+                        <span>
+                            {{ region }}
+                            {% if region_dialect_map.get(region) %}
+                            <span style="color:var(--text-secondary);">--- {{ region_dialect_map[region] }}</span>
+                            {% endif %}
+                        </span>
                         <span class="region-count">{{ records|length }}条</span>
                         <span class="region-toggle">&#9660;</span>
                     </div>
                     <div class="mini-region-body" style="display:none;">
                         {% for rec in records %}
-                        <div class="mini-record">
-                            {% if rec.ipa %}<span class="ipa-text">IPA：{{ rec.ipa }}</span>{% endif %}
+                        <div class="mini-record" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span class="ipa-text">IPA：{{ rec.ipa or '（待补充）' }}</span>
                             {% if rec.audio_file %}
                             <audio controls preload="none"
                                    src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>

@@ -67,7 +67,12 @@ entry_detail.html — 词条详情页面
             {% for region, records in records_by_region.items() %}
             <div class="region-group">
                 <div class="region-header" onclick="toggleRegion(this)">
-                    <span class="region-name">{{ region }}</span>
+                    <span class="region-name">
+                        {{ region }}
+                        {% if region_dialect_map.get(region) %}
+                        <span style="color:var(--text-secondary);">--- {{ region_dialect_map[region] }}</span>
+                        {% endif %}
+                    </span>
                     <span class="region-count">{{ records|length }}条记录</span>
                     <span class="region-toggle">&#9660;</span>
                 </div>
@@ -75,12 +80,10 @@ entry_detail.html — 词条详情页面
                     {% for rec in records %}
                     <div class="record-item">
                         <table class="record-table">
-                            {% if rec.ipa %}
                             <tr>
                                 <td class="record-label">国际音标</td>
-                                <td class="ipa-text">{{ rec.ipa }}</td>
+                                <td class="ipa-text">{{ rec.ipa or '（待补充）' }}</td>
                             </tr>
-                            {% endif %}
                             {% if rec.audio_file %}
                             <tr>
                                 <td class="record-label">录音</td>

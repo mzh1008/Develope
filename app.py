@@ -861,10 +861,15 @@ def search_entry():
                 DialectRecord.category == "single_char",
             )
             if region_info:
-                # 仅展示所选行政区对应的方言（库中存简写如"北京官话"，
-                # 转换表为"北京官话-朝峰片"，用大类前缀匹配）
+                # 仅展示所选行政区对应的方言：
+                #  - 音频导入的记录 dialect_region 存的是行政区名（精确匹配）
+                #  - 旧记录存的是方言简写（如"北京官话"），用大类前缀匹配
+                from sqlalchemy import or_
                 records_query = records_query.filter(
-                    DialectRecord.dialect_region.like(region_dialect_type + "%")
+                    or_(
+                        DialectRecord.dialect_region == region,
+                        DialectRecord.dialect_region.like(region_dialect_type + "%"),
+                    )
                 )
             elif dialect_filter:
                 records_query = records_query.filter(
@@ -910,6 +915,7 @@ def search_entry():
         category=category,
         region_info=region_info,
         region_map=region_map,
+        region_dialect_map={item["region"]: item["dialect"] for item in region_map},
         total=total,
         page=page,
         pages=pages,
@@ -1169,6 +1175,13 @@ def entry_detail(entry_id):
     """
     entry = Entry.query.get_or_404(entry_id)
 
+    # 加载行政区→方言映射（详情页展示"行政区---方言区"）
+    with open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "static", "js", "dialect_region_map.json"),
+            encoding="utf-8") as fp:
+        region_map = json.load(fp)
+
     # 获取该词条的全部方言记录
     records = DialectRecord.query.filter(
         DialectRecord.target_id == entry.id,
@@ -1186,6 +1199,7 @@ def entry_detail(entry_id):
         "entry_detail.html",
         entry=entry,
         records_by_region=records_by_region,
+        region_dialect_map={item["region"]: item["dialect"] for item in region_map},
     )
 
 
@@ -1717,7 +1731,8 @@ def edit_entry(entry_id):
             audio_file = request.files.get(prefix + "audio_file")
             if audio_file and audio_file.filename:
                 if allowed_audio_file(audio_file.filename):
-                    if record.audio_file:
+                    # single_audio/ 是导入的原始素材，不删除源文件
+                    if record.audio_file and not record.audio_file.startswith("single_audio/"):
                         old_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
                         try:
                             os.remove(old_path)
@@ -1749,7 +1764,8 @@ def delete_entry(entry_id):
         target_id=entry.id, category="single_char"
     ).all()
     for rec in records:
-        if rec.audio_file:
+        # single_audio/ 是导入的原始素材，删除词条时不删除源文件
+        if rec.audio_file and not rec.audio_file.startswith("single_audio/"):
             audio_path = os.path.join(app.config["UPLOAD_FOLDER"], rec.audio_file)
             try:
                 os.remove(audio_path)
@@ -1821,8 +1837,8 @@ def edit_record(record_id):
         audio_file = request.files.get("audio_file")
         if audio_file and audio_file.filename:
             if allowed_audio_file(audio_file.filename):
-                # 删除旧音频文件
-                if record.audio_file:
+                # 删除旧音频文件（single_audio/ 为导入素材，不删除源文件）
+                if record.audio_file and not record.audio_file.startswith("single_audio/"):
                     old_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
                     try:
                         os.remove(old_path)
@@ -1856,7 +1872,8 @@ def delete_record(record_id):
     record = DialectRecord.query.get_or_404(record_id)
     entry_id = record.target_id
 
-    if record.audio_file:
+    # single_audio/ 是导入的原始素材，删除记录时不删除源文件
+    if record.audio_file and not record.audio_file.startswith("single_audio/"):
         audio_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
         try:
             os.remove(audio_path)
@@ -1888,11 +1905,15 @@ def correction():
 # 路由十一：音频文件访问
 # ============================================================================
 
-@app.route("/audio/<filename>")
+@app.route("/audio/<path:filename>")
 @login_required
 def serve_audio(filename):
     """
     提供音频文件访问。
+
+    支持两类路径：
+      - single_audio/...（导入的单字音频，相对项目根目录）
+      - 其它（普通上传的方言录音，位于 static/uploads/ 下）
 
     安全考虑：
       这里的音频都是方言调查录音，属于敏感个人信息（声纹）。
@@ -1902,6 +1923,10 @@ def serve_audio(filename):
         3. 考虑加上水印/签名防止滥用
       MVP 阶段为了开发调试方便，暂时不做限制。
     """
+    if filename.startswith("single_audio/"):
+        return send_from_directory(
+            os.path.dirname(os.path.abspath(__file__)), filename
+        )
     return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
 

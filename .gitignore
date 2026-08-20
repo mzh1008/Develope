@@ -43,3 +43,6 @@ static/temp/*
 *.user
 .DS_Store
 Thumbs.db
+
+# audio info
+single_audio/*
