@@ -10,7 +10,11 @@ import_single_audio.py — 导入 single_audio/ 目录下的单字音频到 dial
   - audio_file = 相对项目根的路径（如 single_audio/xxx/0001多.wav），serve_audio 按此播放
   - ipa 暂时留空
 
-幂等：重复运行不会插入已存在的 (category, target_id, dialect_region, audio_file)。
+多音字处理：同一个字的音频会链接到 entry 表中该字的【所有】id
+（如"好"hǎo/hào 两个 id 都会连上同一个音频）。
+
+清洗模式：运行前自动删除所有 audio_file 以 "single_audio/" 开头的旧记录，
+再重新导入，保证与文件夹内容完全一致（幂等、可重复运行）。
 """
 import os
 import re
@@ -44,14 +48,25 @@ def main():
         sys.exit(1)
 
     with app.app_context():
-        # 字 -> 第一个 entry.id（多音字挂第一条，音频未区分读音）
-        entry_by_word = {}
+        # 字 -> entry 的所有 id（多音字全部链接）
+        entry_ids_by_word = {}
         for e in Entry.query.order_by(Entry.id).all():
-            entry_by_word.setdefault(e.word, e.id)
-        print(f"entry 表共 {len(entry_by_word)} 个不同字")
+            entry_ids_by_word.setdefault(e.word, []).append(e.id)
+        print(f"entry 表共 {len(entry_ids_by_word)} 个不同字")
 
-        inserted = skipped_dup = skipped_nomatch = 0
+        # ---- 清洗：删除旧的 single_audio 导入记录 ----
+        old = DialectRecord.query.filter(
+            DialectRecord.audio_file.like("single_audio/%")
+        ).all()
+        for rec in old:
+            db.session.delete(rec)
+        db.session.commit()
+        print(f"已删除旧导入记录: {len(old)} 条")
+
+        # ---- 重新导入 ----
+        inserted = 0
         unmatched_files = []
+        multi_linked = 0  # 链接到多个 id 的音频数
         for root, dirs, files in os.walk(base_path):
             rel = os.path.relpath(root, base_path).replace("\\", "/")
             region = rel if rel != "." else ""   # 行政区 = 文件夹名
@@ -62,37 +77,32 @@ def main():
                 if ext not in AUDIO_EXTS:
                     continue
                 char = extract_char(fn)
-                eid = entry_by_word.get(char)
-                if not eid:
-                    skipped_nomatch += 1
+                ids = entry_ids_by_word.get(char, [])
+                if not ids:
                     unmatched_files.append(fn)
                     continue
+                if len(ids) > 1:
+                    multi_linked += 1
                 audio_path = f"{BASE}/{region}/{fn}"
-                exists = DialectRecord.query.filter_by(
-                    category="single_char",
-                    target_id=eid,
-                    dialect_region=region,
-                    audio_file=audio_path,
-                ).first()
-                if exists:
-                    skipped_dup += 1
-                    continue
-                db.session.add(DialectRecord(
-                    category="single_char",
-                    target_id=eid,
-                    dialect_region=region,
-                    ipa="",                       # 暂时留空，后续补
-                    audio_file=audio_path,
-                    contributor_id=1,             # 审核员账号 id
-                ))
-                inserted += 1
+                for eid in ids:
+                    db.session.add(DialectRecord(
+                        category="single_char",
+                        target_id=eid,
+                        dialect_region=region,
+                        ipa="",                       # 暂时留空，后续补
+                        audio_file=audio_path,
+                        contributor_id=1,             # 审核员账号 id
+                    ))
+                    inserted += 1
 
         db.session.commit()
-        total = DialectRecord.query.filter_by(category="single_char").count()
+        total = DialectRecord.query.filter(
+            DialectRecord.audio_file.like("single_audio/%")
+        ).count()
         print(f"本次插入: {inserted}")
-        print(f"跳过(已存在): {skipped_dup}")
-        print(f"跳过(未匹配到 entry): {skipped_nomatch}")
-        print(f"dialect_record 现有 single_char 记录总数: {total}")
+        print(f"其中多音字音频(链接≥2个id): {multi_linked} 个")
+        print(f"跳过(未匹配到 entry): {len(unmatched_files)}")
+        print(f"single_audio 记录总数: {total}")
         if unmatched_files:
             print("\n未匹配文件示例(前10):")
             for f in unmatched_files[:10]:
