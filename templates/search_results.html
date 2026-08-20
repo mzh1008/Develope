@@ -8,7 +8,13 @@ search_results.html — 条目搜索结果页
 
 {% block content %}
 <div class="page-container">
-    <h1 class="page-title">搜索结果</h1>
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <h1 class="page-title" style="margin:0;">搜索结果</h1>
+        <a href="{{ url_for('search', mode='entry', keyword=keyword, category=category) }}"
+           class="btn btn-outline btn-sm" style="margin-top:4px;">
+            &larr; 返回搜索
+        </a>
+    </div>
     <p class="form-hint">
         搜索"<strong>{{ keyword }}</strong>"
         {% if category %} | 类别：
@@ -173,6 +179,33 @@ search_results.html — 条目搜索结果页
                 导出 PDF
             </a>
         </div>
+
+        <!-- ==================== 行政区筛选气泡（即时可选） ==================== -->
+        <div class="search-panel" style="margin-top:16px;">
+            <h2 style="margin:0 0 8px; font-size:1.05rem;">
+                按行政区筛选
+                {% if region_info %}
+                <span style="color:var(--text-secondary); font-weight:normal;">
+                    当前：{{ region_info.region }} -- {{ region_info.dialect }}
+                </span>
+                <a href="{{ url_for('clear_region', mode='entry', keyword=keyword, category=category) }}"
+                   class="btn btn-sm btn-outline" style="margin-left:8px;">清除筛选</a>
+                {% else %}
+                <span style="color:var(--text-secondary); font-weight:normal;">
+                    选一个行政区，仅显示该区方言
+                </span>
+                {% endif %}
+            </h2>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+                {% for item in region_map %}
+                <a class="region-chip {% if region_info and region_info.region == item.region %}active{% endif %}"
+                   href="{{ url_for('search_entry', keyword=keyword, category=category, region=item.region) }}"
+                   title="对应方言：{{ item.dialect }}">
+                    {{ item.region }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
     {% else %}
         <div class="empty-state">
             <p>未找到与"{{ keyword }}"匹配的内容。</p>
@@ -184,27 +217,40 @@ search_results.html — 条目搜索结果页
         </div>
     {% endif %}
 </div>
-
-{% if region_info %}
-<!-- 底部固定：重新选择行政区（不随滚动移动） -->
-<div style="position:fixed; bottom:0; left:0; right:0; z-index:999;
-            padding:12px 16px; background:rgba(255,255,255,0.95);
-            border-top:1px solid var(--border,#e5e5e5);
-            box-shadow:0 -2px 8px rgba(0,0,0,0.08); text-align:center;">
-    <a href="{{ url_for('select_region', keyword=keyword, category=category) }}"
-       class="btn btn-primary" style="min-width:220px;">
-        &#8635; 重新选择行政区
-    </a>
-    <p class="form-hint" style="margin:4px 0 0;">
-        当前查询：{{ region_info.region }} -- {{ region_info.dialect }}（{{ region_info.type }}）
-    </p>
-</div>
-<!-- 给底部留出空间，避免固定条遮住内容 -->
-<div style="height:90px;"></div>
-{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
+<style>
+/* 行政区筛选气泡（结果页底部即时选项） */
+.region-chip {
+    display: inline-block;
+    padding: 8px 16px;
+    border: 1px solid var(--border, #d0d0d0);
+    border-radius: 999px;               /* 胶囊气泡 */
+    background: var(--bg, #fff);
+    color: var(--text, #333);
+    font-size: 0.95em;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.15s;
+    line-height: 1.4;
+    text-align: center;
+    word-break: keep-all;               /* 行政区名不拆词 */
+}
+.region-chip:hover {
+    border-color: #1976d2;
+    color: #fff;
+    background: #1976d2;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(25, 118, 210, 0.3);
+}
+.region-chip.active {
+    border-color: #1976d2;
+    background: #1976d2;
+    color: #fff;
+    font-weight: bold;
+}
+</style>
 <script>
 function toggleMiniRegion(header) {
     const body = header.nextElementSibling;

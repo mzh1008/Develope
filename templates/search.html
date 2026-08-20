@@ -13,17 +13,17 @@ search.html — 搜索主页面
 
     <!-- 搜索模式选择 -->
     <div class="search-tabs">
-        <a href="{{ url_for('search', mode='entry') }}"
+        <a href="{{ url_for('search', mode='entry', keyword=prev_keyword, category=prev_category) }}"
            class="search-tab {% if search_mode == 'entry' %}active{% endif %}">
             按词条搜索
         </a>
         {% if current_user.is_reviewer %}
-        <a href="{{ url_for('search', mode='ipa') }}"
+        <a href="{{ url_for('search', mode='ipa', keyword=prev_keyword, category=prev_category) }}"
            class="search-tab {% if search_mode == 'ipa' %}active{% endif %}">
             按国际音标搜索
         </a>
         {% endif %}
-        <a href="{{ url_for('search', mode='pinyin') }}"
+        <a href="{{ url_for('search', mode='pinyin', keyword=prev_keyword, category=prev_category) }}"
            class="search-tab {% if search_mode == 'pinyin' %}active{% endif %}">
             按拼音搜索
         </a>
@@ -35,8 +35,8 @@ search.html — 搜索主页面
         {% endif %}
     </div>
 
-    <!-- 当前查询区域提示（三种搜索模式共用，区域有记忆时一直显示） -->
-    {% if region_info %}
+    <!-- 当前查询区域提示（仅词条搜索模式显示：行政区只对词条搜索的方言过滤生效） -->
+    {% if region_info and search_mode == 'entry' %}
     <div class="search-panel" style="border-left: 4px solid #1976d2; margin-bottom:14px;">
         <h2 style="margin:0 0 6px; font-size:1.05rem;">
             当前查询区域：{{ region_info.region }}
@@ -45,9 +45,9 @@ search.html — 搜索主页面
         </h2>
         <p class="form-hint" style="margin:0;">
             方言种类：<strong>{{ region_info.type }}</strong>
-            （仅展示该方言的读音数据）
-            <a href="{{ url_for('select_region', keyword=prev_keyword, category=prev_category) }}"
-               class="btn btn-sm btn-outline" style="margin-left:10px;">重新选择行政区</a>
+            （仅展示该方言的读音数据；想换行政区可在下方气泡直接点选）
+            <a href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}"
+               class="btn btn-sm btn-outline" style="margin-left:10px;">清除所选行政区</a>
         </p>
     </div>
     {% endif %}
@@ -59,8 +59,6 @@ search.html — 搜索主页面
     ================================================================ -->
     <div class="search-panel">
         <form action="{{ url_for('search_entry') }}" method="GET" class="search-form">
-            <!-- 隐藏字段：记忆的行政区（session） -->
-            <input type="hidden" name="region" value="{{ prev_region }}">
 
             <!-- 类别选择 -->
             <div class="form-group">
@@ -102,8 +100,54 @@ search.html — 搜索主页面
                 <input type="text" id="dialect" name="dialect" class="form-input"
                        placeholder="如：北京官话、粤语-广州话...">
             </div>
+
+            <!-- 按行政区筛选（点选气泡后点搜索生效，即时可选） -->
+            <div class="form-group">
+                <label class="form-label">按行政区筛选（点选下方气泡后点搜索）</label>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                    {% for item in region_map %}
+                    <a href="javascript:void(0)"
+                       class="region-chip {% if prev_region == item.region %}active{% endif %}"
+                       data-region="{{ item.region }}"
+                       onclick="selectRegion(this)"
+                       title="对应方言：{{ item.dialect }}">
+                        {{ item.region }}
+                    </a>
+                    {% endfor %}
+                </div>
+                <input type="hidden" name="region" id="region_input" value="{{ prev_region }}">
+                {% if prev_region %}
+                <a href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}"
+                   class="form-hint"
+                   style="display:inline-block; margin-top:6px; color:#1976d2; text-decoration:underline;">
+                    清除所选行政区
+                </a>
+                {% endif %}
+            </div>
         </form>
     </div>
+    <script>
+    /**
+     * 选中一个行政区气泡 → 写入隐藏字段 + 高亮
+     * 表单提交时 region 会作为 URL 参数传给 /search/entry，按该区方言过滤
+     */
+    function selectRegion(el) {
+        var region = el.getAttribute('data-region');
+        document.getElementById('region_input').value = region;
+        document.querySelectorAll('.region-chip').forEach(function(c){ c.classList.remove('active'); });
+        el.classList.add('active');
+    }
+    /**
+     * 页面加载时根据 hidden 初始值回显 active 气泡
+     */
+    document.addEventListener('DOMContentLoaded', function() {
+        var hidden = document.getElementById('region_input');
+        if (!hidden || !hidden.value) return;
+        document.querySelectorAll('.region-chip').forEach(function(c){
+            if (c.getAttribute('data-region') === hidden.value) c.classList.add('active');
+        });
+    });
+    </script>
 
     {% elif search_mode == 'ipa' and current_user.is_reviewer %}
     <!-- ================================================================
@@ -222,6 +266,37 @@ search.html — 搜索主页面
 {% endblock %}
 
 {% block extra_scripts %}
+<!-- 行政区筛选气泡样式（搜索页红框位置的气泡） -->
+<style>
+.region-chip {
+    display: inline-block;
+    padding: 8px 16px;
+    border: 1px solid var(--border, #d0d0d0);
+    border-radius: 999px;
+    background: var(--bg, #fff);
+    color: var(--text, #333);
+    font-size: 0.95em;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.15s;
+    line-height: 1.4;
+    text-align: center;
+    word-break: keep-all;
+}
+.region-chip:hover {
+    border-color: #1976d2;
+    color: #fff;
+    background: #1976d2;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(25, 118, 210, 0.3);
+}
+.region-chip.active {
+    border-color: #1976d2;
+    background: #1976d2;
+    color: #fff;
+    font-weight: bold;
+}
+</style>
 <!--
   IPA 键盘功能在 ipa_keyboard.js 中定义，
   方言区列表通过 AJAX 动态获取。

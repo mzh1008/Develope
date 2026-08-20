@@ -727,14 +727,6 @@ def search():
         session["search_region"] = url_region
     prev_region = session.get("search_region", "").strip()
 
-    # 条目搜索首次进入且没有任何记忆 → 跳转到选区页（之后只要手动点"重新选择"才会再回选区页）
-    if search_mode == "entry" and not prev_region:
-        return redirect(url_for(
-            "select_region",
-            keyword=prev_keyword,
-            category=prev_category,
-        ))
-
     # 计算当前已选行政区的方言信息（供三种搜索模式展示"当前查询区域"）
     region_info = None
     if prev_region:
@@ -781,6 +773,24 @@ def select_region():
     )
 
 
+@app.route("/search/clear-region")
+@login_required
+def clear_region():
+    """清除当前所选行政区（回到无筛选状态）。
+
+    支持两个来源：
+      - 搜索页顶部卡片/气泡区：带 mode 参数，清完回到当前搜索模式；
+      - 结果页"清除筛选"：带 keyword/category，清完直接重新搜索全部结果。
+    """
+    mode = request.args.get("mode", "entry").strip() or "entry"
+    keyword = request.args.get("keyword", "").strip()
+    category = request.args.get("category", "").strip()
+    session.pop("search_region", None)
+    if keyword:
+        return redirect(url_for("search_entry", keyword=keyword, category=category))
+    return redirect(url_for("search", mode=mode))
+
+
 @app.route("/search/entry")
 @login_required
 def search_entry():
@@ -814,13 +824,15 @@ def search_entry():
         return redirect(url_for("search"))
 
     # ---- 行政区 → 方言 解析（从转换表 static/js/dialect_region_map.json）----
+    # 无论是否筛选行政区，都要加载转换表（结果页底部气泡区需要使用全部行政区列表）
+    with open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "static", "js", "dialect_region_map.json"),
+            encoding="utf-8") as fp:
+        region_map = json.load(fp)
+
     region_info = None  # {"region": 行政区, "dialect": 方言区全称, "type": 方言大类}
     if region:
-        with open(os.path.join(
-                os.path.dirname(os.path.abspath(__file__)),
-                "static", "js", "dialect_region_map.json"),
-                encoding="utf-8") as fp:
-            region_map = json.load(fp)
         for item in region_map:
             if item["region"] == region:
                 region_info = item
@@ -830,6 +842,8 @@ def search_entry():
             return redirect(url_for("search"))
         # 方言大类（如"北京官话-朝峰片"→"北京官话"），用于匹配库中简写
         region_dialect_type = region_info["type"]
+        # 把当前所选行政区写入 session，下次进入搜索页顶部卡能反映
+        session["search_region"] = region
 
     # 本次要搜索哪些表（entry 表现只含单字；短语/句子在独立表）
     search_entry_tbl = category in ("", "single_char")
@@ -895,6 +909,7 @@ def search_entry():
         keyword=keyword,
         category=category,
         region_info=region_info,
+        region_map=region_map,
         total=total,
         page=page,
         pages=pages,
