@@ -23,9 +23,12 @@ entry_detail.html — 词条详情页面
             <span class="phonology-item"><strong>韵母：</strong>{{ entry.yunmu }}</span>
             <span class="phonology-item"><strong>声调：</strong>{{ entry.shengdiao }}</span>
         </div>
+        {% if entry.fanqie_shang or entry.fanqie_xia %}
         <div class="entry-phonology">
-            <span class="phonology-item"><strong>反切：</strong>{{ entry.fanqie_shang }}{{ entry.fanqie_xia }}</span>
+            <span class="phonology-item"><strong>反切上字：</strong>{{ entry.fanqie_shang }}</span>
+            <span class="phonology-item"><strong>反切下字：</strong>{{ entry.fanqie_xia }}</span>
         </div>
+        {% endif %}
         <details style="margin-top:8px;">
             <summary style="cursor:pointer;font-size:0.9rem;color:var(--text-secondary);">查看音韵地位</summary>
             <div class="entry-phonology" style="margin-top:8px;">

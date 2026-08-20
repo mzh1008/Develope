@@ -1748,6 +1748,45 @@ def delete_entry(entry_id):
     return redirect(request.referrer or url_for("index"))
 
 
+@app.route("/phrase/<int:phrase_id>/edit", methods=["GET", "POST"])
+@login_required
+@reviewer_required
+def edit_phrase(phrase_id):
+    """编辑短语（修改内容/拼音/变调拼音，仅审核员可操作）"""
+    phrase = Phrase_Raw.query.get_or_404(phrase_id)
+
+    if request.method == "POST":
+        word = request.form.get("word", "").strip()
+        pinyin = request.form.get("pinyin", "").strip()
+        pinyin_trans = request.form.get("pinyin_trans", "").strip()
+
+        if not word:
+            flash("短语内容不能为空。", "warning")
+            return render_template("edit_phrase.html", phrase=phrase)
+
+        # (word, pinyin) 唯一约束冲突预检：排除自身后是否已有相同组合
+        existing = Phrase_Raw.query.filter(
+            Phrase_Raw.word == word,
+            Phrase_Raw.pinyin == pinyin,
+            Phrase_Raw.id != phrase.id
+        ).first()
+        if existing:
+            flash(f"保存失败：已存在相同的「{word}」+ 拼音「{pinyin}」组合，请检查是否重复。", "warning")
+            return render_template("edit_phrase.html", phrase=phrase)
+
+        phrase.word = word
+        phrase.pinyin = pinyin
+        phrase.pinyin_trans = pinyin_trans
+        phrase.updated_by = current_user.id
+        phrase.updated_at = datetime.utcnow()
+
+        db.session.commit()
+        flash(f"短语「{word}」已更新。", "success")
+        return redirect(request.referrer or url_for("search"))
+
+    return render_template("edit_phrase.html", phrase=phrase)
+
+
 @app.route("/record/<int:record_id>/edit", methods=["GET", "POST"])
 @login_required
 @reviewer_required

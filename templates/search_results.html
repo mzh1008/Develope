@@ -44,6 +44,10 @@ search_results.html — 条目搜索结果页
             <div class="result-header">
                 <span class="result-word">{{ item.phrase.word }}</span>
                 <span class="entry-category-tag">短语</span>
+                {% if current_user.is_reviewer %}
+                <a href="{{ url_for('edit_phrase', phrase_id=item.phrase.id) }}"
+                   class="btn btn-sm btn-outline" style="margin-left:8px;">编辑短语</a>
+                {% endif %}
                 <div class="entry-phonology">
                     <span class="phonology-item"><strong>拼音：</strong>{{ item.phrase.pinyin or '-' }}</span>
                     <span class="phonology-item"><strong>变调拼音：</strong>{{ item.phrase.pinyin_trans or '-' }}</span>
@@ -101,6 +105,12 @@ search_results.html — 条目搜索结果页
                     <span class="phonology-item"><strong>上古音：</strong>{{ item.entry.old_niu }}{{ item.entry.old_yun }}</span>
                     <span class="phonology-item"><strong>中古音：</strong>{{ item.entry.mid_she }}{{ item.entry.mid_deng }}{{ item.entry.mid_hu }}{{ item.entry.mid_diao }}{{ item.entry.mid_yun }}{{ item.entry.mid_niu }}</span>
                 </div>
+                {% if item.entry.fanqie_shang or item.entry.fanqie_xia %}
+                <div class="entry-phonology">
+                    <span class="phonology-item"><strong>反切上字：</strong>{{ item.entry.fanqie_shang }}</span>
+                    <span class="phonology-item"><strong>反切下字：</strong>{{ item.entry.fanqie_xia }}</span>
+                </div>
+                {% endif %}
             </div>
 
             {% if item.entry.updated_by_name %}
