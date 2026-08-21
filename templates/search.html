@@ -80,6 +80,10 @@ search.html — 搜索主页面
                         <input type="radio" name="category" value="sentence"
                                {% if prev_category == 'sentence' %}checked{% endif %}> 句子
                     </label>
+                    <label class="radio-item">
+                        <input type="radio" name="category" value="long_text"
+                               {% if prev_category == 'long_text' %}checked{% endif %}> 长篇语料
+                    </label>
                 </div>
             </div>
 
@@ -88,7 +92,7 @@ search.html — 搜索主页面
                 <label for="keyword" class="form-label">输入要搜索的内容</label>
                 <div class="search-input-row">
                     <input type="text" id="keyword" name="keyword" class="form-input"
-                           placeholder="输入单字、词语或句子..."
+                           placeholder="输入单字、词语、句子或篇名..."
                            value="{{ prev_keyword }}">
                     <button type="submit" class="btn btn-primary">搜索</button>
                 </div>

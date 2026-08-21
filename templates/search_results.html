@@ -23,7 +23,7 @@ search_results.html — 条目搜索结果页
             {% elif category == 'sentence' %}句子
             {% elif category == 'long_text' %}长篇语料
             {% endif %}
-        {% else %} | 类别：全部（单字/短语/句子）{% endif %}
+        {% else %} | 类别：全部（单字/短语/句子/长篇语料）{% endif %}
         | 共 <strong>{{ total }}</strong> 条
     </p>
 
@@ -82,8 +82,66 @@ search_results.html — 条目搜索结果页
             <p class="form-hint">句子暂无方言读音关联</p>
         </div>
 
+        {% elif item.type == 'passage' %}
+        <!-- ==================== 长篇语料结果（默认折叠，点按钮展开） ==================== -->
+        <div class="result-card">
+            <div class="result-header">
+                <span class="result-word">{{ item.passage.topic }}</span>
+                <span class="entry-category-tag">长篇语料</span>
+                <button type="button" class="btn btn-sm btn-outline passage-toggle"
+                        data-target="passage-body-{{ item.passage.id }}"
+                        onclick="togglePassage(this)"
+                        style="margin-left:8px;">
+                    ▶ 展开内容
+                </button>
+            </div>
+            <div id="passage-body-{{ item.passage.id }}" class="passage-body"
+                 style="display:none; margin-top:12px;">
+                <div class="passage-text"
+                     style="white-space:pre-wrap; word-break:break-word; line-height:1.7; font-size:0.95rem;">
+                    {{ item.passage.content }}
+                </div>
+            </div>
+            {% if item.records_by_region %}
+            <!-- 语篇方言记录（音频） -->
+            <div class="result-body" style="margin-top:10px;">
+                {% for region, records in item.records_by_region.items() %}
+                <div class="mini-region">
+                    <div class="mini-region-header" onclick="toggleMiniRegion(this)">
+                        <span>
+                            {{ region }}
+                            {% if region_dialect_map.get(region) %}
+                            <span style="color:var(--text-secondary);">--- {{ region_dialect_map[region] }}</span>
+                            {% endif %}
+                        </span>
+                        <span class="region-count">{{ records|length }}条</span>
+                        <span class="region-toggle">&#9660;</span>
+                    </div>
+                    <div class="mini-region-body" style="display:none;">
+                        {% for rec in records %}
+                        <div class="mini-record" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span class="ipa-text">IPA：{{ rec.ipa or '（待补充）' }}</span>
+                            {% if rec.audio_file %}
+                            <audio controls preload="none"
+                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if item.passage.updated_by_name %}
+            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
+                最后修改：{{ item.passage.updated_by_name }}{% if item.passage.updated_at %}（{{ item.passage.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
+            </p>
+            {% endif %}
+            <p class="form-hint">长篇语料暂无方言读音关联</p>
+        </div>
+
         {% else %}
-        <!-- ==================== 词条结果（单字/长篇语料） ==================== -->
+        <!-- ==================== 词条结果（单字） ==================== -->
         <div class="result-card">
             <div class="result-header">
                 <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}" class="result-word">
@@ -266,6 +324,22 @@ function toggleMiniRegion(header) {
     } else {
         body.style.display = 'none';
         toggle.innerHTML = '&#9660;';
+    }
+}
+
+/**
+ * 长篇语料卡片：点按钮展开/收起内容
+ * 默认折叠，避免长内容撑爆列表页
+ */
+function togglePassage(btn) {
+    var target = document.getElementById(btn.getAttribute('data-target'));
+    if (!target) return;
+    if (target.style.display === 'none') {
+        target.style.display = 'block';
+        btn.innerHTML = '▼ 收起内容';
+    } else {
+        target.style.display = 'none';
+        btn.innerHTML = '▶ 展开内容';
     }
 }
 </script>

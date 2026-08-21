@@ -73,7 +73,7 @@ from werkzeug.utils import secure_filename
 # ---------------------------------------------------------------------------
 from config import Config            # 配置类
 from models import (
-    db, User, Entry, Phrase_Raw, Sentence_Raw, DialectRecord,  # 展示库模型（dialect.db）
+    db, User, Entry, Phrase_Raw, Sentence_Raw, Passage_Raw, DialectRecord,  # 展示库模型（dialect.db）
     AddRequest, ModifyRequest,       # 申请库模型（dialect_apply.db / dialect_modify.db）
     ContributorApply, ContributorVote,  # 语料贡献者申请库（dialect_contributor.db）
     strip_tone,                      # 拼音去声调（维护 pinyin_no_tone）
@@ -845,10 +845,11 @@ def search_entry():
         # 把当前所选行政区写入 session，下次进入搜索页顶部卡能反映
         session["search_region"] = region
 
-    # 本次要搜索哪些表（entry 表现只含单字；短语/句子在独立表）
+    # 本次要搜索哪些表（entry 表现只含单字；短语/句子/长篇语料在独立表）
     search_entry_tbl = category in ("", "single_char")
     search_phrase_tbl = category in ("", "phrase")
     search_sentence_tbl = category in ("", "sentence")
+    search_passage_tbl = category in ("", "long_text")
 
     results = []  # 混合结果：{type: entry/phrase/sentence, ...}
 
@@ -899,6 +900,39 @@ def search_entry():
             Sentence_Raw.word.contains(keyword)
         ).order_by(Sentence_Raw.id).all():
             results.append({"type": "sentence", "sentence": s})
+
+    # ---- 4. 长篇语料表（passage_raw）----
+    if search_passage_tbl:
+        # 按 标题 或 内容 模糊匹配
+        for p in Passage_Raw.query.filter(
+            db.or_(
+                Passage_Raw.topic.contains(keyword),
+                Passage_Raw.content.contains(keyword),
+            )
+        ).order_by(Passage_Raw.id).all():
+            # 关联方言记录（语篇音频：category="passage"）
+            records_query = DialectRecord.query.filter(
+                DialectRecord.target_id == p.id,
+                DialectRecord.category == "passage",
+            )
+            if region_info:
+                from sqlalchemy import or_
+                records_query = records_query.filter(
+                    or_(
+                        DialectRecord.dialect_region == region,
+                        DialectRecord.dialect_region.like(region_dialect_type + "%"),
+                    )
+                )
+            records_by_region = {}
+            for rec in records_query.all():
+                if rec.dialect_region not in records_by_region:
+                    records_by_region[rec.dialect_region] = []
+                records_by_region[rec.dialect_region].append(rec)
+            results.append({
+                "type": "passage",
+                "passage": p,
+                "records_by_region": records_by_region,
+            })
 
     # ---- 合并结果后内存分页 ----
     per_page = app.config["ITEMS_PER_PAGE"]
@@ -1732,7 +1766,7 @@ def edit_entry(entry_id):
             if audio_file and audio_file.filename:
                 if allowed_audio_file(audio_file.filename):
                     # single_audio/ 是导入的原始素材，不删除源文件
-                    if record.audio_file and not record.audio_file.startswith("single_audio/"):
+                    if record.audio_file and not (record.audio_file.startswith("single_audio/") or record.audio_file.startswith("passage_audio/")):
                         old_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
                         try:
                             os.remove(old_path)
@@ -1765,7 +1799,7 @@ def delete_entry(entry_id):
     ).all()
     for rec in records:
         # single_audio/ 是导入的原始素材，删除词条时不删除源文件
-        if rec.audio_file and not rec.audio_file.startswith("single_audio/"):
+        if rec.audio_file and not (rec.audio_file.startswith("single_audio/") or rec.audio_file.startswith("passage_audio/")):
             audio_path = os.path.join(app.config["UPLOAD_FOLDER"], rec.audio_file)
             try:
                 os.remove(audio_path)
@@ -1838,7 +1872,7 @@ def edit_record(record_id):
         if audio_file and audio_file.filename:
             if allowed_audio_file(audio_file.filename):
                 # 删除旧音频文件（single_audio/ 为导入素材，不删除源文件）
-                if record.audio_file and not record.audio_file.startswith("single_audio/"):
+                if record.audio_file and not (record.audio_file.startswith("single_audio/") or record.audio_file.startswith("passage_audio/")):
                     old_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
                     try:
                         os.remove(old_path)
@@ -1873,7 +1907,7 @@ def delete_record(record_id):
     entry_id = record.target_id
 
     # single_audio/ 是导入的原始素材，删除记录时不删除源文件
-    if record.audio_file and not record.audio_file.startswith("single_audio/"):
+    if record.audio_file and not (record.audio_file.startswith("single_audio/") or record.audio_file.startswith("passage_audio/")):
         audio_path = os.path.join(app.config["UPLOAD_FOLDER"], record.audio_file)
         try:
             os.remove(audio_path)
@@ -1912,7 +1946,7 @@ def serve_audio(filename):
     提供音频文件访问。
 
     支持两类路径：
-      - single_audio/...（导入的单字音频，相对项目根目录）
+      - single_audio/... / passage_audio/...（导入的单字/语篇音频，相对项目根目录）
       - 其它（普通上传的方言录音，位于 static/uploads/ 下）
 
     安全考虑：
@@ -1923,7 +1957,7 @@ def serve_audio(filename):
         3. 考虑加上水印/签名防止滥用
       MVP 阶段为了开发调试方便，暂时不做限制。
     """
-    if filename.startswith("single_audio/"):
+    if filename.startswith("single_audio/") or filename.startswith("passage_audio/"):
         return send_from_directory(
             os.path.dirname(os.path.abspath(__file__)), filename
         )

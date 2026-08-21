@@ -358,6 +358,42 @@ class Sentence_Raw(db.Model):
     def __repr__(self):
         return f"<Sentence_Raw {self.word}>"
 
+class Passage_Raw(db.Model):
+    """长篇语料模型 — 存篇章的标题与内容（独立于单字的 entry 表）。
+
+    注意：篇章的方言读音记录不通过 ORM relationship 关联，
+    方言记录表（DialectRecord）后续通过 category + 通用 id 列与篇章关联，
+    查询时按类型手动查对应表（见 app 层逻辑）。
+    """
+    __tablename__ = "passage_raw"
+    __table_args__ = (
+        db.UniqueConstraint("content", name="uq_passage_raw_content"),
+    )
+    id = db.Column(db.Integer, primary_key=True, comment="篇章唯一编号")
+    topic = db.Column(db.String(512), nullable=False, comment="篇章标题/主题")
+    content = db.Column(db.Text, nullable=False, comment="篇章内容")
+    contributor_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), comment="提交者编号"
+    )
+
+    updated_by = db.Column(db.Integer, comment="最后修改人 id（对应 user 表）")
+    updated_at = db.Column(db.DateTime, comment="最后修改时间")
+
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="创建时间"
+    )
+
+    @property
+    def updated_by_name(self):
+        """最后修改人姓名（模板中直接使用：{{ passage.updated_by_name }}）"""
+        if not self.updated_by:
+            return ""
+        user = User.query.get(self.updated_by)
+        return user.username if user else f"用户#{self.updated_by}"
+
+    def __repr__(self):
+        return f"<Passage_Raw {self.topic}>"
+
 # ============================================================================
 # 模型三：方言记录表（DialectRecord）
 # ============================================================================
