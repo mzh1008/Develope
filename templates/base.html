@@ -131,6 +131,24 @@ base.html — 基础模板（所有页面的"骨架"）
     放在底部可以让页面先显示出来，再加载交互功能。
     -->
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
+    <!--
+    全局音频互斥：同一时间只允许一个音频播放。
+    当某个 <audio> 开始播放时，自动暂停页面上所有其它 <audio>。
+    采用事件委托（监听 document 的 play 事件），对搜索结果页、
+    词条详情页等所有页面的音频播放器统一生效。
+    -->
+    <script>
+    document.addEventListener('play', function (e) {
+        var audios = document.querySelectorAll('audio');
+        for (var i = 0; i < audios.length; i++) {
+            if (audios[i] !== e.target) {
+                audios[i].pause();
+            }
+        }
+    }, true);
+    </script>
+
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>
