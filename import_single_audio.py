@@ -37,8 +37,8 @@ BASE = "single_audio"
 def extract_char(filename):
     """从文件名提取汉字：去掉前导序号/分隔符，如 '0001多.wav' -> '多'。"""
     name = os.path.splitext(filename)[0]
-    m = re.match(r"^[\d\s_\-\.]+(.*)$", name)
-    return m.group(1) if m else name
+    match = re.search(r'[^\d\s_\-\.A-Za-z]', name)
+    return match.group(0) if match else ""
 
 
 def main():
@@ -79,7 +79,7 @@ def main():
                 char = extract_char(fn)
                 ids = entry_ids_by_word.get(char, [])
                 if not ids:
-                    unmatched_files.append(fn)
+                    unmatched_files.append((fn, region))
                     continue
                 if len(ids) > 1:
                     multi_linked += 1
@@ -104,9 +104,9 @@ def main():
         print(f"跳过(未匹配到 entry): {len(unmatched_files)}")
         print(f"single_audio 记录总数: {total}")
         if unmatched_files:
-            print("\n未匹配文件示例(前10):")
-            for f in unmatched_files[:10]:
-                print("  ", f)
+            print("\n未匹配文件示例:")
+            for f, re in unmatched_files:
+                print("  ", f, re)
 
 
 if __name__ == "__main__":
