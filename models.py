@@ -434,11 +434,19 @@ class DialectRecord(db.Model):
         db.String(128), nullable=False, comment="方言区或方言点名称"
     )
 
-    # ipa：国际音标注音
+    # ipa：国际音标注音（完整形式，如"我"uo³¹、"帮"pɑŋ⁵⁵）
     # 国际音标（IPA, International Phonetic Alphabet）
     # 是语言学家用来精确记录发音的一套符号系统
-    # 比如"帮"在北京话中的 IPA 是 [pɑŋ⁵⁵]
     ipa = db.Column(db.String(128), default="", comment="国际音标（IPA）注音")
+
+    # ---- IPA 拆分（来自 ipas/ 记音表的三列：声 / 韵 / 调）----
+    # 拆开存便于按声母、韵母、声调分别检索与统计
+    # ★ 零声母约定：ipa_sheng 记作 ø（表示"没有声母"）；
+    #   而完整的 ipa 字段不写 ø，只写"韵母+声调"。
+    #   例："我" → ipa_sheng=ø, ipa_yun=uo, ipa_diao=31, ipa=uo³¹
+    ipa_sheng = db.Column(db.String(32), default="", comment="IPA-声母（零声母记 ø）")
+    ipa_yun = db.Column(db.String(32), default="", comment="IPA-韵母")
+    ipa_diao = db.Column(db.String(16), default="", comment="IPA-声调（调值，如 55）")
 
     # audio_file：音频文件名
     # 只存文件名，实际文件存在 static/uploads/ 目录下

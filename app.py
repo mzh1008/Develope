@@ -158,6 +158,43 @@ def allowed_audio_file(filename):
     )
 
 
+# ---- IPA 组装辅助（声 / 韵 / 调 → 完整 IPA）----
+_IPA_SUP_MAP = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+# 零声母符号（各地记音习惯不同，都表示"没有声母"）
+_IPA_ZERO_ONSET = {"ø", "Ø", "∅", "Φ", "\\", ""}
+
+
+def compose_ipa(ipa_sheng, ipa_yun, ipa_diao):
+    """
+    按「声母 + 韵母 + 上标声调」拼装完整 IPA。
+
+    零声母约定：声母为 ø/Ø/∅/Φ/空 时，完整 IPA 不写该符号，
+    只写"韵母+上标调"。例：声=ø、韵=uo、调=44 → uo⁴⁴
+    """
+    s = (ipa_sheng or "").strip()
+    y = (ipa_yun or "").strip()
+    d = (ipa_diao or "").strip()
+    tone = d.translate(_IPA_SUP_MAP) if d.isdigit() else d
+    if s in _IPA_ZERO_ONSET:
+        return f"{y}{tone}"
+    return f"{s}{y}{tone}"
+
+
+def _read_ipa_fields(form, prefix=""):
+    """
+    从表单读取 IPA 四字段。
+    若完整 ipa 留空但声/韵/调有值，则自动按规则拼装完整 IPA。
+    返回 (ipa_sheng, ipa_yun, ipa_diao, ipa)。
+    """
+    ipa_sheng = form.get(prefix + "ipa_sheng", "").strip()
+    ipa_yun = form.get(prefix + "ipa_yun", "").strip()
+    ipa_diao = form.get(prefix + "ipa_diao", "").strip()
+    ipa = form.get(prefix + "ipa", "").strip()
+    if not ipa and (ipa_sheng or ipa_yun):
+        ipa = compose_ipa(ipa_sheng, ipa_yun, ipa_diao)
+    return ipa_sheng, ipa_yun, ipa_diao, ipa
+
+
 def reviewer_required(f):
     """
     装饰器：要求当前用户必须是审核员。
@@ -1759,7 +1796,13 @@ def edit_entry(entry_id):
         for record in records:
             prefix = f"record_{record.id}_"
             record.dialect_region = request.form.get(prefix + "dialect_region", "").strip()
-            record.ipa = request.form.get(prefix + "ipa", "").strip()
+            # IPA 四字段（声/韵/调/完整）；完整留空时按 声+韵+调 自动拼装
+            (
+                record.ipa_sheng,
+                record.ipa_yun,
+                record.ipa_diao,
+                record.ipa,
+            ) = _read_ipa_fields(request.form, prefix)
 
             # 替换录音
             audio_file = request.files.get(prefix + "audio_file")
@@ -1858,14 +1901,17 @@ def edit_phrase(phrase_id):
 def edit_record(record_id):
     """编辑方言记录（仅审核员可操作）"""
     record = DialectRecord.query.get_or_404(record_id)
+    # 关联词条（多态关联：按 category 查对应表；单字 → entry）
+    entry = Entry.query.get(record.target_id) if record.category == "single_char" else None
 
     if request.method == "POST":
         dialect_region = request.form.get("dialect_region", "").strip()
-        ipa = request.form.get("ipa", "").strip()
+        # IPA 四字段（声/韵/调/完整）；完整留空时按 声+韵+调 自动拼装
+        ipa_sheng, ipa_yun, ipa_diao, ipa = _read_ipa_fields(request.form)
 
         if not dialect_region:
             flash("方言区不能为空。", "warning")
-            return render_template("edit_record.html", record=record)
+            return render_template("edit_record.html", record=record, entry=entry)
 
         # 处理音频文件替换
         audio_file = request.files.get("audio_file")
@@ -1887,15 +1933,18 @@ def edit_record(record_id):
                 record.audio_file = new_filename
             else:
                 flash("音频文件格式不支持，仅支持 wav/mp3/m4a/ogg/webm/aac。", "warning")
-                return render_template("edit_record.html", record=record)
+                return render_template("edit_record.html", record=record, entry=entry)
 
         record.dialect_region = dialect_region
+        record.ipa_sheng = ipa_sheng
+        record.ipa_yun = ipa_yun
+        record.ipa_diao = ipa_diao
         record.ipa = ipa
         db.session.commit()
         flash(f"方言记录（{dialect_region}）已更新。", "success")
         return redirect(url_for("entry_detail", entry_id=record.target_id))
 
-    return render_template("edit_record.html", record=record)
+    return render_template("edit_record.html", record=record, entry=entry)
 
 
 @app.route("/record/<int:record_id>/delete", methods=["POST"])
@@ -2004,6 +2053,7 @@ def api_entry_records(entry_id):
 
     返回 JSON 列表：
       [{"id": 1, "dialect_region": "北京官话", "ipa": "...",
+        "ipa_sheng": "...", "ipa_yun": "...", "ipa_diao": "...",
         "audio_file": "xxx.webm", "audio_url": "/audio/xxx.webm"}, ...]
     """
     entry = Entry.query.get_or_404(entry_id)
@@ -2017,6 +2067,9 @@ def api_entry_records(entry_id):
             "id": rec.id,
             "dialect_region": rec.dialect_region,
             "ipa": rec.ipa,
+            "ipa_sheng": rec.ipa_sheng,
+            "ipa_yun": rec.ipa_yun,
+            "ipa_diao": rec.ipa_diao,
             "audio_file": rec.audio_file,
             "audio_url": url_for("serve_audio", filename=rec.audio_file) if rec.audio_file else "",
         }
@@ -2043,7 +2096,8 @@ def api_create_record():
     entry = Entry.query.get_or_404(entry_id)
 
     dialect_region = request.form.get("dialect_region", "").strip()
-    ipa = request.form.get("ipa", "").strip()
+    # IPA 四字段（声/韵/调/完整）；完整留空时按 声+韵+调 自动拼装
+    ipa_sheng, ipa_yun, ipa_diao, ipa = _read_ipa_fields(request.form)
     if not dialect_region:
         return jsonify({"success": False, "message": "请填写方言区/方言点名称。"}), 400
 
@@ -2062,6 +2116,9 @@ def api_create_record():
         target_id=entry.id,
         category="single_char",
         dialect_region=dialect_region,
+        ipa_sheng=ipa_sheng,
+        ipa_yun=ipa_yun,
+        ipa_diao=ipa_diao,
         ipa=ipa,
         audio_file=audio_filename,
         contributor_id=current_user.id,

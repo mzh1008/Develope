@@ -86,10 +86,29 @@
                                value="{{ rec.dialect_region }}">
                     </div>
 
+                    <div class="form-row" style="display:flex; gap:8px;">
+                        <div class="form-group" style="flex:1;">
+                            <label>声母</label>
+                            <input type="text" name="record_{{ rec.id }}_ipa_sheng"
+                                   value="{{ rec.ipa_sheng }}" placeholder="零声母填 ø">
+                        </div>
+                        <div class="form-group" style="flex:1;">
+                            <label>韵母</label>
+                            <input type="text" name="record_{{ rec.id }}_ipa_yun"
+                                   value="{{ rec.ipa_yun }}">
+                        </div>
+                        <div class="form-group" style="flex:1;">
+                            <label>声调</label>
+                            <input type="text" name="record_{{ rec.id }}_ipa_diao"
+                                   value="{{ rec.ipa_diao }}">
+                        </div>
+                    </div>
+
                     <div class="form-group">
-                        <label>国际音标（IPA）</label>
+                        <label>国际音标（IPA，完整）</label>
                         <input type="text" name="record_{{ rec.id }}_ipa"
-                               value="{{ rec.ipa }}">
+                               value="{{ rec.ipa }}"
+                               placeholder="留空则按 声+韵+调 自动生成">
                     </div>
 
                     <div class="form-group">

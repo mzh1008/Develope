@@ -4,23 +4,23 @@
 {% block content %}
 <div class="page-container">
     <h1 class="page-title">编辑方言记录</h1>
-    <p class="form-hint">词条：<strong>{{ record.entry.word }}</strong></p>
+    <p class="form-hint">词条：<strong>{{ entry.word }}</strong></p>
 
     <!-- 显示词条完整信息 -->
     <div class="entry-info-card" style="margin-bottom:16px; padding:12px; background:#f8f9fa; border-radius:6px;">
         <div class="entry-phonology">
-            <span class="phonology-item"><strong>声母：</strong>{{ record.entry.shengmu }}</span>
-            <span class="phonology-item"><strong>韵母：</strong>{{ record.entry.yunmu }}</span>
-            <span class="phonology-item"><strong>声调：</strong>{{ record.entry.shengdiao }}</span>
+            <span class="phonology-item"><strong>声母：</strong>{{ entry.shengmu }}</span>
+            <span class="phonology-item"><strong>韵母：</strong>{{ entry.yunmu }}</span>
+            <span class="phonology-item"><strong>声调：</strong>{{ entry.shengdiao }}</span>
         </div>
         <div class="entry-phonology">
-            <span class="phonology-item"><strong>反切：</strong>{{ record.entry.fanqie_shang }}{{ record.entry.fanqie_xia }}</span>
+            <span class="phonology-item"><strong>反切：</strong>{{ entry.fanqie_shang }}{{ entry.fanqie_xia }}</span>
         </div>
         <div class="entry-phonology">
-            <span class="phonology-item"><strong>上古音：</strong>纽={{ record.entry.old_niu }} 韵={{ record.entry.old_yun }}</span>
+            <span class="phonology-item"><strong>上古音：</strong>纽={{ entry.old_niu }} 韵={{ entry.old_yun }}</span>
         </div>
         <div class="entry-phonology">
-            <span class="phonology-item"><strong>中古音：</strong>摄={{ record.entry.mid_she }} 等={{ record.entry.mid_deng }} 呼={{ record.entry.mid_hu }} 调={{ record.entry.mid_diao }} 韵={{ record.entry.mid_yun }} 纽={{ record.entry.mid_niu }}</span>
+            <span class="phonology-item"><strong>中古音：</strong>摄={{ entry.mid_she }} 等={{ entry.mid_deng }} 呼={{ entry.mid_hu }} 调={{ entry.mid_diao }} 韵={{ entry.mid_yun }} 纽={{ entry.mid_niu }}</span>
         </div>
     </div>
 
@@ -31,9 +31,29 @@
                    value="{{ record.dialect_region }}" required>
         </div>
 
+        <div class="form-row" style="display:flex; gap:8px;">
+            <div class="form-group" style="flex:1;">
+                <label for="ipa_sheng">声母</label>
+                <input type="text" id="ipa_sheng" name="ipa_sheng"
+                       value="{{ record.ipa_sheng }}" placeholder="如 tʰ；零声母填 ø">
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label for="ipa_yun">韵母</label>
+                <input type="text" id="ipa_yun" name="ipa_yun"
+                       value="{{ record.ipa_yun }}" placeholder="如 uo">
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label for="ipa_diao">声调</label>
+                <input type="text" id="ipa_diao" name="ipa_diao"
+                       value="{{ record.ipa_diao }}" placeholder="如 44">
+            </div>
+        </div>
+
         <div class="form-group">
-            <label for="ipa">国际音标（IPA）</label>
-            <input type="text" id="ipa" name="ipa" value="{{ record.ipa }}">
+            <label for="ipa">国际音标（IPA，完整）</label>
+            <input type="text" id="ipa" name="ipa" value="{{ record.ipa }}"
+                   placeholder="如 uo⁴⁴；留空则按 声+韵+调 自动生成">
+            <p class="form-hint">零声母不写 ø：如"我"填 声母 ø、韵母 uo、声调 44 → IPA 自动生成为 uo⁴⁴</p>
         </div>
 
         <div class="form-group">
@@ -50,7 +70,7 @@
 
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">保存修改</button>
-            <a href="{{ url_for('entry_detail', entry_id=record.entry_id) }}" class="btn btn-outline">取消</a>
+            <a href="{{ url_for('entry_detail', entry_id=record.target_id) }}" class="btn btn-outline">取消</a>
         </div>
     </form>
 </div>

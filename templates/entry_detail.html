@@ -79,23 +79,19 @@ entry_detail.html — 词条详情页面
                 <div class="region-body">
                     {% for rec in records %}
                     <div class="record-item">
-                        <table class="record-table">
-                            <tr>
-                                <td class="record-label">国际音标</td>
-                                <td class="ipa-text">{{ rec.ipa or '（待补充）' }}</td>
-                            </tr>
+                        <div class="record-line"
+                             style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+                            <span class="ipa-text">声：{{ rec.ipa_sheng or '—' }}</span>
+                            <span class="ipa-text">韵：{{ rec.ipa_yun or '—' }}</span>
+                            <span class="ipa-text">调：{{ rec.ipa_diao or '—' }}</span>
+                            <span class="ipa-text"><strong>IPA：</strong>{{ rec.ipa or '—' }}</span>
                             {% if rec.audio_file %}
-                            <tr>
-                                <td class="record-label">录音</td>
-                                <td>
-                                    <audio controls preload="none"
-                                           src="{{ url_for('serve_audio', filename=rec.audio_file) }}">
-                                        您的浏览器不支持音频播放。
-                                    </audio>
-                                </td>
-                            </tr>
+                            <audio controls preload="none" style="margin-left:auto;"
+                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}">
+                                您的浏览器不支持音频播放。
+                            </audio>
                             {% endif %}
-                        </table>
+                        </div>
                         {% if current_user.is_reviewer %}
                         <div class="record-actions">
                             <a href="{{ url_for('edit_record', record_id=rec.id) }}" class="btn btn-sm btn-outline">编辑</a>

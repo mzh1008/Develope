@@ -119,10 +119,13 @@ search_results.html — 条目搜索结果页
                     </div>
                     <div class="mini-region-body" style="display:none;">
                         {% for rec in records %}
-                        <div class="mini-record" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            <span class="ipa-text">IPA：{{ rec.ipa or '（待补充）' }}</span>
+                        <div class="mini-record" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                            <span class="ipa-text">声：{{ rec.ipa_sheng or '—' }}</span>
+                            <span class="ipa-text">韵：{{ rec.ipa_yun or '—' }}</span>
+                            <span class="ipa-text">调：{{ rec.ipa_diao or '—' }}</span>
+                            <span class="ipa-text"><strong>IPA：</strong>{{ rec.ipa or '—' }}</span>
                             {% if rec.audio_file %}
-                            <audio controls preload="none"
+                            <audio controls preload="none" style="margin-left:auto;"
                                    src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
                             {% endif %}
                         </div>
@@ -199,10 +202,13 @@ search_results.html — 条目搜索结果页
                     </div>
                     <div class="mini-region-body" style="display:none;">
                         {% for rec in records %}
-                        <div class="mini-record" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            <span class="ipa-text">IPA：{{ rec.ipa or '（待补充）' }}</span>
+                        <div class="mini-record" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                            <span class="ipa-text">声：{{ rec.ipa_sheng or '—' }}</span>
+                            <span class="ipa-text">韵：{{ rec.ipa_yun or '—' }}</span>
+                            <span class="ipa-text">调：{{ rec.ipa_diao or '—' }}</span>
+                            <span class="ipa-text"><strong>IPA：</strong>{{ rec.ipa or '—' }}</span>
                             {% if rec.audio_file %}
-                            <audio controls preload="none"
+                            <audio controls preload="none" style="margin-left:auto;"
                                    src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
                             {% endif %}
                         </div>

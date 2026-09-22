@@ -64,10 +64,14 @@ function renderRecords(entryId, container) {
             }
             let html = `<h3 style="margin:10px 0 6px;">已有方言记录（${records.length} 条）</h3><ul class="entry-result-list">`;
             records.forEach(rec => {
-                html += `<li class="entry-result-item">
+                html += `<li class="entry-result-item"
+                             style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
                     <span class="entry-word">${rec.dialect_region}</span>
-                    ${rec.ipa ? `<span class="ipa-text">IPA: ${rec.ipa}</span>` : ''}
-                    ${rec.audio_url ? `<audio controls preload="none" src="${rec.audio_url}" style="height:28px;"></audio>` : ''}
+                    <span class="ipa-text">声：${rec.ipa_sheng || '—'}</span>
+                    <span class="ipa-text">韵：${rec.ipa_yun || '—'}</span>
+                    <span class="ipa-text">调：${rec.ipa_diao || '—'}</span>
+                    <span class="ipa-text"><strong>IPA：</strong>${rec.ipa || '—'}</span>
+                    ${rec.audio_url ? `<audio controls preload="none" src="${rec.audio_url}" style="height:28px; margin-left:auto;"></audio>` : ''}
                 </li>`;
             });
             html += '</ul>';
@@ -82,6 +86,9 @@ function submitRecord(entryId) {
     const formData = new FormData();
     formData.append('entry_id', entryId);
     formData.append('dialect_region', region);
+    formData.append('ipa_sheng', document.getElementById('recSheng' + entryId).value.trim());
+    formData.append('ipa_yun', document.getElementById('recYun' + entryId).value.trim());
+    formData.append('ipa_diao', document.getElementById('recDiao' + entryId).value.trim());
     formData.append('ipa', document.getElementById('recIpa' + entryId).value.trim());
     const fileInput = document.getElementById('recAudio' + entryId);
     if (fileInput && fileInput.files.length) {
@@ -96,6 +103,9 @@ function submitRecord(entryId) {
             msg.textContent = data.message || (data.success ? '保存成功' : '保存失败');
             if (data.success) {
                 document.getElementById('recRegion' + entryId).value = '';
+                document.getElementById('recSheng' + entryId).value = '';
+                document.getElementById('recYun' + entryId).value = '';
+                document.getElementById('recDiao' + entryId).value = '';
                 document.getElementById('recIpa' + entryId).value = '';
                 fileInput.value = '';
                 renderRecords(entryId, document.getElementById('recList' + entryId));
@@ -121,9 +131,23 @@ function entryPanelHtml(e) {
                 <label class="form-label">方言区 / 方言点 *</label>
                 <input type="text" id="recRegion${e.id}" class="form-input" required placeholder="如：北京官话、粤语-广州话">
             </div>
+            <div class="form-row" style="display:flex; gap:8px;">
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">声母</label>
+                    <input type="text" id="recSheng${e.id}" class="form-input" placeholder="零声母填 ø">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">韵母</label>
+                    <input type="text" id="recYun${e.id}" class="form-input" placeholder="如 uo">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label class="form-label">声调</label>
+                    <input type="text" id="recDiao${e.id}" class="form-input" placeholder="如 44">
+                </div>
+            </div>
             <div class="form-group">
                 <label class="form-label">国际音标（IPA，可选）</label>
-                <input type="text" id="recIpa${e.id}" class="form-input" placeholder="如：i⁵⁵（语音识别结果后期自动回填）">
+                <input type="text" id="recIpa${e.id}" class="form-input" placeholder="留空则按 声+韵+调 自动生成，如 uo⁴⁴">
             </div>
             <div class="form-group">
                 <label class="form-label">录音或上传音频</label>
