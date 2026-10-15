@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · 方言索引{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="sm-crumb">
+        <a href="{{ url_for("idx_overview") }}">&larr; 返回索引总览</a>
+    </div>
+
+    <div class="sm-titlebar">{{ title }}</div>
+
+    <div class="sm-meta">
+        共 <strong>{{ "{:,}".format(total) }}</strong> 条<span class="sm-sep">|</span>
+        切换：
+        <a href="{{ url_for("idx_corpus", ctype="phrase") }}" class="{% if ctype == "phrase" %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">词表</a>
+        <a href="{{ url_for("idx_corpus", ctype="sentence") }}" class="{% if ctype == "sentence" %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">句表</a>
+        <a href="{{ url_for("idx_corpus", ctype="passage") }}" class="{% if ctype == "passage" %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">长篇语料</a>
+    </div>
+
+    <div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            {% if ctype == "phrase" %}
+            <tr><th style="width:70px;">id</th><th>编号</th><th>短语</th><th>拼音</th><th>变调拼音</th></tr>
+            {% elif ctype == "sentence" %}
+            <tr><th style="width:70px;">id</th><th>编号</th><th>句子</th></tr>
+            {% else %}
+            <tr><th style="width:70px;">id</th><th>编号</th><th>篇名</th><th>内容摘要</th></tr>
+            {% endif %}
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td>{{ r.id }}</td>
+                <td style="font-family:var(--font-mono,monospace);font-size:12px;">
+                    {% if r.code %}<a href="{{ url_for("idx_entry", code=r.code) }}">{{ r.code }}</a>{% else %}—{% endif %}</td>
+                {% if ctype == "phrase" %}
+                <td style="font-size:15px;">{{ r.word }}</td>
+                <td>{{ r.pinyin or "—" }}</td>
+                <td>{{ r.pinyin_trans or "—" }}</td>
+                {% elif ctype == "sentence" %}
+                <td style="font-size:15px;">{{ r.word }}</td>
+                {% else %}
+                <td style="font-size:15px;">{{ r.topic }}</td>
+                <td style="color:var(--color-text-secondary,#666);">{{ r.excerpt }}……</td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    {% if pages > 1 %}
+    <div class="sm-crumb" style="margin-top:14px;">
+        第 {{ page }} / {{ pages }} 页
+        {% if page > 1 %}
+        <a class="btn btn-sm btn-outline" href="{{ url_for("idx_corpus", ctype=ctype, page=page-1) }}">上一页</a>
+        {% endif %}
+        {% if page < pages %}
+        <a class="btn btn-sm btn-outline" href="{{ url_for("idx_corpus", ctype=ctype, page=page+1) }}">下一页</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <p class="form-hint" style="margin-top:14px;">
+        说明：词表 / 句表 / 长篇语料已从展示库（dialect.db）原样导入索引库，并按
+        CI / JU / YU 编号规则发号（普通话点位 000000）；录入方言读音后按对应点位补发新编号。
+    </p>
+</div>
+{% endblock %}

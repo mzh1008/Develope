@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ region.short_name }} · 方言索引{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="sm-crumb">
+        <a href="{{ url_for("idx_overview") }}">&larr; 返回索引总览</a>
+    </div>
+
+    <div class="sm-titlebar">{{ region.short_name }} · 发音条目</div>
+
+    <div class="sm-meta">
+        地区编号：<strong style="font-family:var(--font-mono,monospace);">{{ region.code }}</strong>
+        <span class="sm-sep">|</span>全称：{{ region.name }}
+        {% if region.dialect %}<span class="sm-sep">|</span>方言归属：<strong>{{ region.dialect }}</strong>{% endif %}
+        <span class="sm-sep">|</span>共 <strong>{{ "{:,}".format(total) }}</strong> 条
+    </div>
+
+    <div class="sm-crumb" style="margin:10px 0;">
+        状态筛选：
+        <a href="{{ url_for("idx_region", code=region.code) }}"
+           class="{% if not status %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">全部</a>
+        <a href="{{ url_for("idx_region", code=region.code, status="已映射") }}"
+           class="{% if status == "已映射" %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">已映射</a>
+        <a href="{{ url_for("idx_region", code=region.code, status="多音字待对齐") }}"
+           class="{% if status == "多音字待对齐" %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">多音字待对齐</a>
+        <a href="{{ url_for("idx_region", code=region.code, status="无中古音数据") }}"
+           class="{% if status == "无中古音数据" %}btn btn-sm btn-primary{% else %}btn btn-sm btn-outline{% endif %}">无中古音数据</a>
+    </div>
+
+    <div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>编号</th><th>类别</th><th>字 / 词</th><th>拼音</th><th>IPA</th>
+                <th>中古纽</th><th>中古调</th><th>中古韵</th><th>音韵地位</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td style="font-family:var(--font-mono,monospace);font-size:12px;">
+                    <a href="{{ url_for("idx_entry", code=r.code) }}">{{ r.code }}</a></td>
+                <td style="font-size:12px;color:var(--color-text-secondary,#666);">{{ category_label.get(r.category, r.category) }}</td>
+                <td style="font-size:16px;">{{ r.word }}</td>
+                <td>{{ r.pinyin or "—" }}</td>
+                <td style="font-family:var(--font-mono,monospace);">{{ r.ipa or "—" }}</td>
+                <td>{{ r.mid_niu }}</td>
+                <td>{{ r.mid_diao }}</td>
+                <td>{{ r.mid_yun }}</td>
+                <td style="font-size:12px;">
+                    {% if r.pos_status == "已映射" %}
+                    <span style="color:#3B6D11;">已映射</span>
+                    {% elif r.pos_status == "多音字待对齐" %}
+                    <span style="color:#854F0B;" title="{{ pos_status_text[r.pos_status] }}">待对齐</span>
+                    {% elif r.pos_status == "待录方言读音" %}
+                    <span style="color:#185FA5;" title="{{ pos_status_text[r.pos_status] }}">待录方言</span>
+                    {% else %}
+                    <span style="color:#888;" title="{{ pos_status_text[r.pos_status] }}">无数据</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    {% if pages > 1 %}
+    <div class="sm-crumb" style="margin-top:14px;">
+        第 {{ page }} / {{ pages }} 页
+        {% if page > 1 %}
+        <a class="btn btn-sm btn-outline" href="{{ url_for("idx_region", code=region.code, status=status, page=page-1) }}">上一页</a>
+        {% endif %}
+        {% if page < pages %}
+        <a class="btn btn-sm btn-outline" href="{{ url_for("idx_region", code=region.code, status=status, page=page+1) }}">下一页</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

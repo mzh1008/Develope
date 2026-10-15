@@ -1414,3 +1414,325 @@ a:hover {
 .current-audio audio {
     height: 32px;
 }
+
+
+/* =========================================================================
+   声母对比表（古今声母对比）
+   -------------------------------------------------------------------------
+   按「组 → 母」分块，每块一张表；每个小类占两列（音标 | 字数）。
+   表头 / 组名 / 小类格右上角带红色三角，悬停显示批注。
+   ========================================================================= */
+
+/* ---- 行政区选择气泡 ---- */
+.sm-chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.sm-chip {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 16px;
+    font-size: 0.88rem;
+    line-height: 1.4;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.sm-chip:hover {
+    text-decoration: none;
+}
+
+.sm-chip-on {
+    border-color: #1a73e8;
+    background: #e8f0fe;
+    color: #1557b0;
+    font-weight: 500;
+}
+
+.sm-chip-on:hover {
+    background: #d2e3fc;
+}
+
+.sm-chip-off {
+    color: #9aa0a6;
+    background: #f6f6f6;
+    border-color: #e3e3e3;
+}
+
+.sm-chip-off:hover {
+    background: #efefef;
+}
+
+/* ---- 面包屑 / 标题条 ---- */
+.sm-crumb {
+    margin-bottom: 10px;
+    font-size: 0.9rem;
+}
+
+.sm-titlebar {
+    background: #f0f1f3;
+    border: 1px solid #d9dce1;
+    padding: 11px 10px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 1.06rem;
+    letter-spacing: 1px;
+    margin-bottom: 14px;
+    color: #1f2937;
+}
+
+.sm-meta {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    line-height: 1.8;
+}
+
+.sm-meta strong {
+    color: var(--text);
+}
+
+.sm-sep {
+    margin: 0 8px;
+    color: var(--border);
+}
+
+.sm-sep-l {
+    margin-left: 6px;
+}
+
+.sm-hint {
+    font-size: 0.82rem;
+    color: #9aa0a6;
+}
+
+/* ---- 对比表本体 ---- */
+.sm-table {
+    border-collapse: collapse;
+    margin: 0 0 16px;
+    font-size: 0.92rem;
+    background: #fff;
+}
+
+.sm-table th,
+.sm-table td {
+    border: 1px solid #dfe2e7;
+    padding: 4px 10px;
+    line-height: 1.5;
+}
+
+.sm-group-hd {
+    background: #e2e9f5;
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.95rem;
+    padding: 5px 10px;
+    color: #1f3a63;
+}
+
+.sm-sub-hd {
+    background: #eef3fb;
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #2b4a80;
+    padding: 4px 8px;
+}
+
+.sm-ipa {
+    min-width: 88px;
+    padding-left: 14px;
+    font-family: "Doulos SIL", "Charis SIL", "Segoe UI", "Microsoft YaHei", sans-serif;
+    white-space: nowrap;
+}
+
+.sm-num {
+    text-align: center;
+    min-width: 56px;
+    color: var(--text-secondary);
+}
+
+/* 表格外层容器：小类多（如精組 7 个小类 = 14 列）时横向滚动，不撑破页面 */
+.sm-table-wrap {
+    overflow-x: auto;
+    margin-bottom: 16px;
+}
+
+.sm-table-wrap .sm-table {
+    margin-bottom: 0;
+}
+
+.sm-num a {
+    display: inline-block;
+    min-width: 28px;
+    padding: 0 4px;
+    border-radius: 3px;
+    color: #1a73e8;
+}
+
+.sm-num a:hover {
+    background: #e8f0fe;
+    text-decoration: none;
+}
+
+/* 红色三角批注标记（悬停显示 title 提示） */
+.sm-note {
+    position: relative;
+    cursor: help;
+}
+
+.sm-note::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 0;
+    height: 0;
+    border-top: 7px solid #d93025;
+    border-left: 7px solid transparent;
+}
+
+/* ---- 逐组解析区 ---- */
+.sm-ana-title {
+    font-size: 1.05rem;
+    margin: 22px 0 6px;
+    padding-left: 8px;
+    border-left: 4px solid #1a73e8;
+}
+
+.sm-ana {
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    background: #fbfbfc;
+    border: 1px solid #e6e8eb;
+    border-radius: 6px;
+}
+
+.sm-ana-hd {
+    font-size: 0.98rem;
+    margin: 0 0 5px;
+    color: #1f3a63;
+}
+
+.sm-ana-note {
+    margin: 0 0 8px;
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+.sm-ana-list {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 0.88rem;
+    line-height: 1.9;
+}
+
+.sm-ana-label {
+    display: inline-block;
+    min-width: 42px;
+    font-weight: 600;
+    color: #1f2937;
+}
+
+.sm-ana-ipa {
+    font-weight: 600;
+    color: #1557b0;
+}
+
+/* 例字：红色 */
+.sm-hl {
+    color: #d93025;
+    font-weight: 600;
+}
+
+.sm-foot {
+    margin-top: 22px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+/* ---- 空状态 ---- */
+.sm-empty {
+    padding: 34px 20px;
+    text-align: center;
+    background: #fafafa;
+    border: 1px dashed #d9dce1;
+    border-radius: 8px;
+    margin-bottom: 16px;
+}
+
+.sm-empty h2 {
+    font-size: 1.2rem;
+    margin: 0 0 10px;
+    color: var(--text-secondary);
+}
+
+.sm-empty p {
+    margin: 6px 0;
+    color: var(--text-secondary);
+    line-height: 1.8;
+}
+
+/* ---- 下钻明细表 ---- */
+.sm-filter {
+    color: #d93025;
+}
+
+.sm-list-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    background: #fff;
+}
+
+.sm-list-table th,
+.sm-list-table td {
+    border: 1px solid #dfe2e7;
+    padding: 6px 10px;
+    text-align: left;
+}
+
+.sm-list-table thead th {
+    background: #eef3fb;
+    font-weight: 600;
+    color: #2b4a80;
+    white-space: nowrap;
+}
+
+.sm-list-table tbody tr:nth-child(even) {
+    background: #fafbfc;
+}
+
+.sm-word {
+    font-weight: 700;
+    font-size: 1rem;
+    text-align: center;
+}
+
+.sm-full {
+    color: #1557b0;
+    font-weight: 600;
+}
+
+.sm-mid {
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+}
+
+/* 窄屏：对比表可横向滚动 */
+@media (max-width: 639px) {
+    .sm-table,
+    .sm-list-table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+    .sm-titlebar {
+        font-size: 0.96rem;
+    }
+}

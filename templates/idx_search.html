@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}索引检索 - 方言索引{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="sm-crumb">
+        <a href="{{ url_for("idx_overview") }}">&larr; 返回索引总览</a>
+    </div>
+
+    <div class="sm-titlebar">索引检索</div>
+
+    <div class="sm-crumb">
+        <form action="{{ url_for("idx_search") }}" method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="text" name="q" value="{{ q }}" placeholder="输入编号 / 字 / 拼音 / IPA"
+                   style="flex:1;min-width:240px;padding:8px 12px;border:1px solid var(--color-border-tertiary,#d8d6cf);border-radius:8px;">
+            <select name="type" style="padding:8px 10px;border:1px solid var(--color-border-tertiary,#d8d6cf);border-radius:8px;">
+                <option value="all" {% if ftype == "all" %}selected{% endif %}>全部字段</option>
+                <option value="code" {% if ftype == "code" %}selected{% endif %}>编号</option>
+                <option value="word" {% if ftype == "word" %}selected{% endif %}>字 / 词语</option>
+                <option value="pinyin" {% if ftype == "pinyin" %}selected{% endif %}>拼音</option>
+                <option value="ipa" {% if ftype == "ipa" %}selected{% endif %}>IPA</option>
+            </select>
+            <button type="submit" class="btn btn-primary">检索</button>
+        </form>
+    </div>
+
+    {% if q %}
+    <div class="sm-meta">
+        “{{ q }}”（{{ {"all": "全部字段", "code": "编号", "word": "字", "pinyin": "拼音", "ipa": "IPA"}.get(ftype, ftype) }}）
+        命中 <strong>{{ total }}</strong> 条{% if total >= 200 %}（已截断至前 200 条，请细化条件）{% endif %}
+    </div>
+
+    {% if rows %}
+    <div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>编号</th><th>类别</th><th>字 / 词</th><th>拼音</th><th>IPA</th>
+                <th>方言点</th><th>中古纽</th><th>中古调</th><th>音韵地位</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td style="font-family:var(--font-mono,monospace);font-size:12px;">
+                    <a href="{{ url_for("idx_entry", code=r.code) }}">{{ r.code }}</a></td>
+                <td style="font-size:12px;color:var(--color-text-secondary,#666);">{{ category_label.get(r.category, r.category) }}</td>
+                <td style="font-size:16px;">{{ r.word }}</td>
+                <td>{{ r.pinyin or "—" }}</td>
+                <td style="font-family:var(--font-mono,monospace);">{{ r.ipa or "—" }}</td>
+                <td>{{ r.region_short }}</td>
+                <td>{{ r.mid_niu }}</td>
+                <td>{{ r.mid_diao }}</td>
+                <td style="font-size:12px;">
+                    {% if r.pos_status == "已映射" %}
+                    <span style="color:#3B6D11;">已映射</span>
+                    {% elif r.pos_status == "多音字待对齐" %}
+                    <span style="color:#854F0B;">待对齐</span>
+                    {% elif r.pos_status == "待录方言读音" %}
+                    <span style="color:#185FA5;">待录方言</span>
+                    {% else %}
+                    <span style="color:#888;">无数据</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="sm-empty">
+        <h2>无结果</h2>
+        <p>没有找到与“{{ q }}”匹配的条目。可以尝试：用「字/词语」精确查、用「IPA」模糊查、或直接输入完整编号。</p>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="sm-empty">
+        <h2>输入检索词</h2>
+        <p>支持五种方式：完整编号（如 ZI-422827-000002）、单字（如 一）、词语（如 太阳）、拼音（如 yī，支持无调号 yi）、IPA（如 i¹¹ 或 tin）。</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -33,6 +33,10 @@ search.html — 搜索主页面
             同音字表
         </a>
         {% endif %}
+        <a href="{{ url_for('search', mode='compare') }}"
+           class="search-tab {% if search_mode == 'compare' %}active{% endif %}">
+            声母对比表
+        </a>
     </div>
 
     <!-- 当前查询区域提示（仅词条搜索模式显示：行政区只对词条搜索的方言过滤生效） -->
@@ -49,6 +53,37 @@ search.html — 搜索主页面
             <a href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}"
                class="btn btn-sm btn-outline" style="margin-left:10px;">清除所选行政区</a>
         </p>
+    </div>
+    {% endif %}
+
+    {% if search_mode == 'compare' %}
+    <!-- ================================================================
+    模式五：声母对比表 —— 先选择方言地区，再展示古今声母对比表
+    行政区列表沿用「按词条搜索」里的行政区（dialect_region_map.json），
+    已有方言记音数据的可点击进入；未录入的点击后提示"暂无信息"。
+    ================================================================ -->
+    {% set ns = namespace(has=0) %}
+    {% for item in region_map %}{% if item.region in ipa_regions %}{% set ns.has = ns.has + 1 %}{% endif %}{% endfor %}
+    <div class="search-panel">
+        <h2 style="margin:0 0 8px; font-size:1.05rem;">请选择方言地区</h2>
+        <p class="form-hint" style="margin:0 0 12px;">
+            行政区与「按词条搜索」一致，共 {{ region_map|length }} 个；
+            其中 <strong style="color:#1a73e8;">{{ ns.has }}</strong> 个已有方言记音数据（可查看对比表），
+            其余点进去会提示「暂无信息」。
+        </p>
+        <div class="sm-chip-wrap">
+            {% for item in region_map %}
+                {% if item.region in ipa_regions %}
+                <a class="sm-chip sm-chip-on"
+                   href="{{ url_for('mid_compare', region=item.region) }}"
+                   title="方言归属：{{ item.dialect }}">{{ item.region }}</a>
+                {% else %}
+                <a class="sm-chip sm-chip-off"
+                   href="{{ url_for('mid_compare', region=item.region) }}"
+                   title="方言归属：{{ item.dialect }}（暂无方言记音数据）">{{ item.region }}</a>
+                {% endif %}
+            {% endfor %}
+        </div>
     </div>
     {% endif %}
 
@@ -221,7 +256,7 @@ search.html — 搜索主页面
         </form>
     </div>
 
-    {% else %}
+    {% elif search_mode == 'pinyin' %}
     <!-- ================================================================
     模式三：按拼音检索
     输入声母 + 韵母，展示该声韵组合四个声调的所有字（按声调排列）

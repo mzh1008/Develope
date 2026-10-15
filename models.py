@@ -412,7 +412,7 @@ class DialectRecord(db.Model):
         └─ 方言记录3：上海话，pinyin=yih，IPA=iɪʔ⁵，中古音：影母质韵…
     """
 
-    __tablename__ = "dialect_record"
+    __tablename__ = "audio_record"   # 音频记录表已迁入 dialect_index.db（原 dialect_record）
 
     id = db.Column(db.Integer, primary_key=True, comment="记录唯一编号")
 
@@ -466,6 +466,68 @@ class DialectRecord(db.Model):
 
 
 # ============================================================================
+# 模型：方言 IPA 记音表（DialectIpa）— 与音频展示完全独立
+# ============================================================================
+class DialectIpa(db.Model):
+    """
+    方言 IPA 记音表 — 逐条存放各地方言调查表里的记音数据。
+
+    与 DialectRecord 的区别（重要）：
+      · DialectRecord 是「音频展示」用的，一行 = 一段录音，多音字会让同一段录音
+        被登记多次（一个多音字的音频要展示该字所有 IPA）。
+      · DialectIpa 是「古今音对比统计」用的，一行 = 调查字表里的一个条目，
+        粒度天然对齐「一个音韵地位 + 一个读音」，不受多音字影响。
+
+    数据来源：ipas/<行政区名>.xls，Sheet「记音数据」
+      列 = 编号1 | 编号2 | 简化字字头 | 声 | 韵 | 调
+
+    举例（湖南省常德市）：
+      region=湖南省常德市  seq=7    word=大  sheng=t  yun=a   diao=22
+      region=湖南省常德市  seq=611  word=大  sheng=t  yun=ai  diao=22
+      ↑ 同一个字的两条记录 = 两个字表条目，本来就该分开存
+    """
+
+    __tablename__ = "dialect_ipa"
+
+    id = db.Column(db.Integer, primary_key=True, comment="记录唯一编号")
+
+    region = db.Column(
+        db.String(128), nullable=False, index=True,
+        comment="行政区/方言点名称（取自 xls 文件名）"
+    )
+
+    # 源表的两列编号，保留下来便于追溯与人工核对
+    seq = db.Column(db.String(16), default="", comment="源表「编号1」条目序号")
+    rec_id = db.Column(db.String(64), default="", comment="源表「编号2」录音 ID")
+
+    word = db.Column(db.String(32), default="", index=True, comment="简化字字头")
+
+    # 同 DialectRecord 的约定：零声母统一记 ø
+    # sheng 存**归一化后**的声母（送气符统一为 ʰ），sheng_raw 保留源表原始写法，
+    # 便于日后审计/回溯（如武冈市原用 ' ʼ 记送气）。
+    sheng = db.Column(db.String(32), default="", comment="声母（送气符已归一化为 ʰ，零声母记 ø）")
+    sheng_raw = db.Column(db.String(32), default="", comment="源表原始声母写法（审计用）")
+    yun = db.Column(db.String(64), default="", comment="韵母")
+    diao = db.Column(db.String(16), default="", comment="声调（调值，如 55）")
+
+    # ★ 去重标记：源表里同一个字可能出现多行（多音字/异读），
+    #   但偶尔也会有「同字 + 声韵调完全相同」的纯重复行。
+    #   is_primary=1 表示该 (region, word, sheng, yun, diao) 组合的首次出现；
+    #   is_primary=0 表示后续完全相同的重复行。
+    #   原始行全部保留（可追溯），统计时按 is_primary=1 过滤即可。
+    is_primary = db.Column(
+        db.Integer, default=1, comment="同字同读音是否首次出现：1=是，0=重复行"
+    )
+
+    created_at = db.Column(
+        db.DateTime, default=datetime.utcnow, comment="导入时间"
+    )
+
+    def __repr__(self):
+        return f"<DialectIpa {self.region} {self.word}: {self.sheng}{self.yun}{self.diao}>"
+
+
+# ============================================================================
 # 模型四：添加申请记录表（AddRequest）— 第二个数据库
 # ============================================================================
 class AddRequest(db.Model):
@@ -485,7 +547,7 @@ class AddRequest(db.Model):
     """
 
     # __bind_key__ 指定这张表存到哪个数据库文件（对应 config.py 的 SQLALCHEMY_BINDS）
-    __bind_key__ = "apply"
+    # 已并入 dialect_index.db（原 dialect_apply.db 退役）
     __tablename__ = "add_request"
 
     id = db.Column(db.Integer, primary_key=True, comment="申请唯一编号")
@@ -555,7 +617,7 @@ class ModifyRequest(db.Model):
     """
 
     # __bind_key__ 指定这张表存到哪个数据库文件（对应 config.py 的 SQLALCHEMY_BINDS）
-    __bind_key__ = "modify"
+    # 已并入 dialect_index.db（原 dialect_modify.db 退役）
     __tablename__ = "modify_request"
 
     id = db.Column(db.Integer, primary_key=True, comment="申请唯一编号")
@@ -632,7 +694,7 @@ class ContributorApply(db.Model):
 
     存放于独立数据库文件 dialect_contributor.db（__bind_key__="contributor"）。
     """
-    __bind_key__ = "contributor"
+    # 已并入 dialect_index.db（原 dialect_contributor.db 退役）
     __tablename__ = "contributor_apply"
 
     id = db.Column(db.Integer, primary_key=True, comment="申请编号")
@@ -675,7 +737,7 @@ class ContributorVote(db.Model):
 
     唯一约束 (apply_id, voter_id)：同一人不能重复投票。
     """
-    __bind_key__ = "contributor"
+    # 已并入 dialect_index.db（原 dialect_contributor.db 退役）
     __tablename__ = "contributor_vote"
     __table_args__ = (
         db.UniqueConstraint("apply_id", "voter_id", name="uq_apply_voter"),

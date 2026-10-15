@@ -29,8 +29,10 @@ app.py — Flask Web 应用主程序
 # 导入标准库
 # ---------------------------------------------------------------------------
 import os                           # 操作系统接口（处理文件路径等）
+import re                           # 正则表达式（行政区简称提取等）
 import uuid                         # 生成唯一标识符（UUID，用于防止文件名冲突）
 import json                         # JSON 数据处理（用于批量导入的临时存储）
+from collections import Counter, defaultdict   # 计数与默认字典（声母对比表统计用）
 from datetime import datetime       # 日期时间处理
 from functools import wraps         # 装饰器工具（用于创建"需要登录"的保护）
 
@@ -48,6 +50,7 @@ from flask import (
     jsonify,            # 返回 JSON 格式的数据（给前端 JS 用）
     send_from_directory,# 发送文件给用户（如下载 PDF）
     session,            # 会话（在服务器端存储临时数据）
+    abort,              # 中断请求并返回错误状态码（如 404）
 )
 
 # Flask-Login：用户登录状态管理
@@ -74,6 +77,7 @@ from werkzeug.utils import secure_filename
 from config import Config            # 配置类
 from models import (
     db, User, Entry, Phrase_Raw, Sentence_Raw, Passage_Raw, DialectRecord,  # 展示库模型（dialect.db）
+    DialectIpa,                      # 方言记音表（声母对比表用）
     AddRequest, ModifyRequest,       # 申请库模型（dialect_apply.db / dialect_modify.db）
     ContributorApply, ContributorVote,  # 语料贡献者申请库（dialect_contributor.db）
     strip_tone,                      # 拼音去声调（维护 pinyin_no_tone）
@@ -193,6 +197,286 @@ def _read_ipa_fields(form, prefix=""):
     if not ipa and (ipa_sheng or ipa_yun):
         ipa = compose_ipa(ipa_sheng, ipa_yun, ipa_diao)
     return ipa_sheng, ipa_yun, ipa_diao, ipa
+
+
+# ============================================================================
+# 索引数据库（dialect_index.db）接入 — SQLAlchemy Core 只读
+# ============================================================================
+# 新索引体系（三段式编号：词条编号-地区编号-条目编号）的承载库。
+# 这里用 Core（create_engine + text）而不是 ORM 模型接入，原因：
+#   1. 索引库是独立的只读展示源，不需要 ORM 的关系/会话管理；
+#   2. 避免与 models.py 里同名的表（user/phrase_raw/...）在同一个
+#      MetaData 里注册冲突；
+#   3. 后续若整体迁移到索引库，再把这里改成 ORM 模型即可。
+from sqlalchemy import create_engine, text  # noqa: E402
+
+idx_engine = create_engine("sqlite:///" + app.config["INDEX_DB_PATH"],
+                           pool_pre_ping=True)
+
+
+def idx_fetch_all(sql, params=None):
+    """查询索引数据库，返回字典列表（行字典）。"""
+    with idx_engine.connect() as conn:
+        result = conn.execute(text(sql), params or {})
+        return [dict(row._mapping) for row in result]
+
+
+def idx_fetch_one(sql, params=None):
+    """查询索引数据库，返回第一行字典或 None。"""
+    rows = idx_fetch_all(sql, params)
+    return rows[0] if rows else None
+
+
+# pos_status 三态的中文说明（供模板展示）
+POS_STATUS_TEXT = {
+    "已映射": "该读音已唯一对应一条音韵地位",
+    "多音字待对齐": "该字有多个中古音地位，待 AI 对应 + 人工核查后补齐",
+    "无中古音数据": "源数据无中古音字段（如 D3 手册补入的字）",
+    "待录方言读音": "普通话文本，方言读音尚未录入（录入后按对应点位补发编号）",
+}
+
+# 词条编号四类（《20261012：编码系统说明.docx》）
+CATEGORY_LABEL = {"ZI": "单字", "CI": "短语", "JU": "句子", "YU": "长篇"}
+
+
+def _like_escape(s):
+    """转义 LIKE 特殊字符，防止 % _ 干扰匹配。"""
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# ============================================================================
+# 路由：方言索引（编号体系，免登录浏览）
+# ============================================================================
+# 说明：这一组页面直接读 dialect_index.db（entry_index / region / 词表 / 句表 /
+# 长篇语料表），按三段式编号组织浏览与检索，是"舍弃拼音主键、以编号为索引"的
+# 新映射在网站侧的落地。写入/审核流程暂仍在旧库（dialect.db）上进行。
+
+
+@app.route("/index/")
+def idx_overview():
+    """索引总览：统计 + 编号规则 + 点位列表 + 语料入口。"""
+    total = idx_fetch_one("select count(*) as n from entry_index")["n"]
+    status_rows = idx_fetch_all(
+        "select pos_status, count(*) as n from entry_index group by pos_status")
+    status_stat = {r["pos_status"]: r["n"] for r in status_rows}
+
+    regions = idx_fetch_all(
+        "select r.code, r.name, r.short_name, r.province_name, r.level, r.dialect, "
+        "(select count(*) from entry_index e where e.region_code = r.code) as cnt "
+        "from region r where r.in_ipa = 1 order by r.province_name, r.code")
+
+    corpus = {
+        "phrase": idx_fetch_one("select count(*) as n from phrase_raw")["n"],
+        "sentence": idx_fetch_one("select count(*) as n from sentence_raw")["n"],
+        "passage": idx_fetch_one("select count(*) as n from passage_raw")["n"],
+        "user": idx_fetch_one("select count(*) as n from user")["n"],
+    }
+    # CI/JU/YU 编码区间（按普通话点位 000000 发放）
+    cat_rows = idx_fetch_all(
+        "select category, count(*) as n, min(code) as first_code, max(code) as last_code "
+        "from entry_index where category != 'ZI' group by category")
+    cat_stat = {r["category"]: r for r in cat_rows}
+    return render_template(
+        "idx_overview.html",
+        total=total, status_stat=status_stat,
+        regions=regions, corpus=corpus, cat_stat=cat_stat,
+        pos_status_text=POS_STATUS_TEXT, category_label=CATEGORY_LABEL)
+
+
+@app.route("/index/region/<code>")
+def idx_region(code):
+    """某个方言点的全部发音条目（按编号排序，分页）。"""
+    region = idx_fetch_one("select * from region where code = :c", {"c": code})
+    if not region:
+        flash("没有找到该地区编码：" + code, "danger")
+        return redirect(url_for("idx_overview"))
+
+    status = request.args.get("status", "").strip()
+    page = request.args.get("page", 1, type=int)
+    per = 100
+    where = "where region_code = :rc"
+    params = {"rc": code}
+    if status:
+        where += " and pos_status = :st"
+        params["st"] = status
+    total = idx_fetch_one(
+        "select count(*) as n from entry_index " + where, params)["n"]
+    rows = idx_fetch_all(
+        "select code, category, word, pinyin, ipa, mid_niu, mid_diao, mid_yun, pos_status "
+        "from entry_index " + where + " order by code limit :lim offset :off",
+        dict(params, lim=per, off=(page - 1) * per))
+    pages = max(1, (total + per - 1) // per)
+    return render_template(
+        "idx_region.html", region=region, rows=rows, status=status,
+        page=page, pages=pages, total=total,
+        pos_status_text=POS_STATUS_TEXT, category_label=CATEGORY_LABEL)
+
+
+@app.route("/index/search")
+def idx_search():
+    """检索：编号 / 字 / 拼音 / IPA / 词语。"""
+    q = request.args.get("q", "").strip()
+    ftype = request.args.get("type", "all").strip()
+    rows = []
+    total = 0
+    if q:
+        like = "%" + _like_escape(q) + "%"
+        base_cols = ("select code, category, word, pinyin, ipa, mid_niu, mid_diao, mid_yun, "
+                     "pos_status, region_short from entry_index ")
+        if ftype == "code":
+            sql = base_cols + ("where code = :q or code like :like "
+                               "order by code limit 200")
+            params = {"q": q, "like": like}
+        elif ftype == "word":
+            sql = base_cols + "where word = :q order by code limit 200"
+            params = {"q": q}
+        elif ftype == "pinyin":
+            sql = base_cols + ("where pinyin = :q or pinyin_no_tone = :q_nt "
+                               "or pinyin like :like order by code limit 200")
+            params = {"q": q, "q_nt": strip_tone(q), "like": like}
+        elif ftype == "ipa":
+            sql = base_cols + "where ipa like :like order by code limit 200"
+            params = {"like": like}
+        else:
+            sql = base_cols + ("where word = :q or pinyin = :q or pinyin_no_tone = :q_nt "
+                               "or ipa like :like or code like :like order by code limit 200")
+            params = {"q": q, "q_nt": strip_tone(q), "like": like}
+        rows = idx_fetch_all(sql, params)
+        total = len(rows)
+    return render_template(
+        "idx_search.html", q=q, ftype=ftype, rows=rows, total=total,
+        pos_status_text=POS_STATUS_TEXT, category_label=CATEGORY_LABEL)
+
+
+@app.route("/index/entry/<path:code>")
+def idx_entry(code):
+    """单条编号详情：编号解析 + 读音/文本 + 音韵地位 + 溯源。
+
+    四类词条都走这里：ZI 展示 IPA+音韵地位；CI/JU 展示普通话文本；
+    YU 的 content 不内联在索引表，按 topic 到 passage_raw 表查找篇章内容
+    （topic 是长篇语料的唯一映射键，用户 2026-10-14 定）。
+    """
+    row = idx_fetch_one("select * from entry_index where code = :c", {"c": code})
+    if not row:
+        flash("没有找到该编号：" + code, "danger")
+        return redirect(url_for("idx_overview"))
+    region = idx_fetch_one("select * from region where code = :c",
+                           {"c": row["region_code"]})
+    # 编号三段拆解
+    parts = code.split("-")
+    code_parts = {
+        "category": parts[0] if len(parts) == 3 else "",
+        "region_code": parts[1] if len(parts) == 3 else "",
+        "seq": parts[2] if len(parts) == 3 else "",
+    }
+    # CI/JU/YU 的附加内容（从对应语料表按映射键查找）
+    extra = None
+    lid = row["legacy_entry_id"]
+    if row["category"] == "CI" and lid:
+        extra = idx_fetch_one("select pinyin_trans from phrase_raw where id = :i", {"i": lid})
+    elif row["category"] == "JU" and lid:
+        extra = idx_fetch_one("select word from sentence_raw where id = :i", {"i": lid})
+    elif row["category"] == "YU" and lid:
+        # 长篇语料：topic 是唯一映射键，按 topic 到 passage_raw 找 content；
+        # topic 查不到时退回按源行 id 精确匹配
+        extra = idx_fetch_one(
+            "select topic, content from passage_raw where topic = :t", {"t": row["word"]})
+        if not extra:
+            extra = idx_fetch_one(
+                "select topic, content from passage_raw where id = :i", {"i": lid})
+    # 该条目名下的全部录音（audio_record 按 entry_code 可查）
+    recordings = idx_fetch_all(
+        "select audio_file, map_method, ipa, dialect_region from audio_record "
+        "where entry_code = :c order by audio_file", {"c": code})
+    return render_template(
+        "idx_entry.html", row=row, region=region, code_parts=code_parts, extra=extra,
+        recordings=recordings,
+        pos_status_text=POS_STATUS_TEXT, category_label=CATEGORY_LABEL)
+
+
+@app.route("/index/audio/<path:filename>")
+def idx_serve_audio(filename):
+    """索引页音频播放（免登录）：仅限 single_audio/ 与 passage_audio/ 下的调查录音。"""
+    if not (filename.startswith("single_audio/") or filename.startswith("passage_audio/")):
+        abort(404)
+    return send_from_directory(
+        os.path.dirname(os.path.abspath(__file__)), filename)
+
+
+@app.route("/admin/resync", methods=["GET", "POST"])
+@login_required
+def admin_resync():
+    """
+    重建索引：把 entry_index 从写入侧源表（entry / dialect_ipa / audio_record /
+    phrase_raw / sentence_raw / passage_raw）重新派生一遍。
+
+    用在采集 / 审核通过 / 导入 / 编辑等写入操作之后——entry_index 是派生索引，
+    源表改动后需 resync 才一致。GET 显示说明，POST 执行（后台线程跑，避免阻塞）。
+    """
+    if not getattr(current_user, "is_reviewer", False):
+        flash("只有审核员可以重建索引。", "danger")
+        return redirect(url_for("idx_overview"))
+    if request.method == "POST":
+        import threading
+        from index_sync import resync_all
+
+        def _run():
+            try:
+                n = resync_all()
+                app.logger.info("索引重建完成：%d 行" % n)
+            except Exception as e:  # noqa: BLE001
+                app.logger.error("索引重建失败：%s" % e)
+        threading.Thread(target=_run, daemon=True).start()
+        flash("索引重建已在后台开始（约 1 分钟），稍后刷新页面即可看到最新数据。", "info")
+        return redirect(url_for("idx_overview"))
+    counts = {
+        "entry_index": idx_fetch_one("select count(*) as n from entry_index")["n"],
+        "entry": idx_fetch_one("select count(*) as n from entry")["n"],
+        "dialect_ipa": idx_fetch_one("select count(*) as n from dialect_ipa")["n"],
+        "audio_record": idx_fetch_one("select count(*) as n from audio_record")["n"],
+    }
+    return render_template("admin_resync.html", counts=counts)
+
+
+@app.route("/index/corpus/<ctype>")
+def idx_corpus(ctype):
+    """语料库浏览：phrase 词表 / sentence 句表 / passage 长篇语料（含已发编号）。"""
+    page = request.args.get("page", 1, type=int)
+    per = 50
+    if ctype == "phrase":
+        total = idx_fetch_one("select count(*) as n from phrase_raw")["n"]
+        rows = idx_fetch_all(
+            "select p.id, p.word, p.pinyin, p.pinyin_trans, e.code "
+            "from phrase_raw p left join entry_index e "
+            "on e.source = 'phrase_raw' and e.legacy_entry_id = p.id "
+            "order by p.id limit :lim offset :off",
+            {"lim": per, "off": (page - 1) * per})
+        title = "词表（短语）"
+    elif ctype == "sentence":
+        total = idx_fetch_one("select count(*) as n from sentence_raw")["n"]
+        rows = idx_fetch_all(
+            "select s.id, s.word, e.code "
+            "from sentence_raw s left join entry_index e "
+            "on e.source = 'sentence_raw' and e.legacy_entry_id = s.id "
+            "order by s.id limit :lim offset :off",
+            {"lim": per, "off": (page - 1) * per})
+        title = "句表"
+    elif ctype == "passage":
+        total = idx_fetch_one("select count(*) as n from passage_raw")["n"]
+        rows = idx_fetch_all(
+            "select g.id, g.topic, substr(g.content, 1, 80) as excerpt, e.code "
+            "from passage_raw g left join entry_index e "
+            "on e.source = 'passage_raw' and e.legacy_entry_id = g.id "
+            "order by g.id limit :lim offset :off",
+            {"lim": per, "off": (page - 1) * per})
+        title = "长篇语料"
+    else:
+        flash("未知的语料类型", "danger")
+        return redirect(url_for("idx_overview"))
+    pages = max(1, (total + per - 1) // per)
+    return render_template(
+        "idx_corpus.html", ctype=ctype, title=title, rows=rows,
+        page=page, pages=pages, total=total)
 
 
 def reviewer_required(f):
@@ -780,6 +1064,8 @@ def search():
         prev_category=prev_category,
         region_map=region_map,
         region_info=region_info,
+        # 声母对比表用：标记哪些行政区已有方言记音数据
+        ipa_regions=get_ipa_region_set(),
     )
 
 
@@ -807,6 +1093,283 @@ def select_region():
         region_map=region_map,
         prev_keyword=prev_keyword,
         prev_category=prev_category,
+    )
+
+
+# ===========================================================================
+# 古今声母对比表（声母对比表）
+# ---------------------------------------------------------------------------
+# 数据来源：dialect_ipa（各地方言记音，行=调查条目） × entry（中古音六字段）
+# 归类规则（用户 2026-10-07 定案）：穷举 —— 该字的每个读音，
+#   都计入该字所有有效中古音地位对应的列。
+# ===========================================================================
+# 中古声母分组：组 → 母（沿用《方言调查字表》的分组习惯）
+NIU_GROUPS = [
+    ("幫組", ["幫", "滂", "並", "明"]),
+    ("非組", ["非", "敷", "奉", "微"]),
+    ("端組", ["端", "透", "定"]),
+    ("泥組", ["泥", "來"]),
+    ("精組", ["精", "清", "從", "心", "邪"]),
+    ("知組", ["知", "徹", "澄"]),
+    ("莊組", ["莊", "初", "崇", "生"]),
+    ("章組", ["章", "昌", "船", "書", "禪"]),
+    ("日組", ["日"]),
+    ("見組", ["見", "溪", "群", "疑"]),
+    ("曉組", ["曉", "匣"]),
+    ("影組", ["影", "云", "以"]),
+]
+
+# 四类声母（决定批注文案与是否拆平仄）
+NIU_CLASS = {
+    "全清": ["幫", "非", "端", "知", "精", "莊", "章", "見", "心", "生", "書", "曉", "影"],
+    "次清": ["滂", "敷", "透", "徹", "清", "初", "昌", "溪"],
+    "全浊": ["並", "奉", "定", "澄", "從", "崇", "船", "群", "邪", "禪", "匣"],
+    "次浊": ["明", "微", "泥", "來", "日", "疑", "云", "以"],
+}
+# 全浊母按古调分「平 / 仄」两栏 —— 浊音清化规律的核心
+QUAN_ZHUO = set(NIU_CLASS["全浊"])
+
+GROUP_NOTES = {
+    "幫組": "幫、滂、並、明。重唇音（双唇），现代方言多读 p / pʰ / m。",
+    "非組": "非、敷、奉、微。轻唇音（唇齿），由幫組在「合口三等」条件下分化而来，现代多读 f / v / ø。",
+    "端組": "端、透、定。舌頭音（舌尖中），现代多读 t / tʰ。",
+    "泥組": "泥、來。鼻音与边音。中古「泥（娘）」与「來」在现代方言中多合流或部分相混。",
+    "精組": "精、清、從、心、邪。齿頭音（舌尖前），在细音前多颚化为 tɕ / tɕʰ / ɕ。",
+    "知組": "知、徹、澄。舌上音（舌尖后），现代多与莊組、章組合流为 tʂ / tʂʰ / ʂ。",
+    "莊組": "莊、初、崇、生。正齿音二等（照二），现代多读 tʂ / tʂʰ / ʂ。",
+    "章組": "章、昌、船、書、禪。正齿音三等（照三），现代多并入莊組或读 ts / s。",
+    "日組": "日。鼻擦音，现代多读 z / ʐ / ȵ / l 等。",
+    "見組": "見、溪、群、疑。牙音（舌根），在细音前多颚化为 tɕ / tɕʰ / ɕ。",
+    "曉組": "曉、匣。喉音（舌根擦音），现代多读 x / h / ɕ。",
+    "影組": "影、云、以。喉塞音与半元音，现代多读零声母 ø。",
+}
+
+CLASS_NOTES = {
+    "全清": "全清声母（不送气清音），现代多读不送气清音或相应擦音。",
+    "次清": "次清声母（送气清音），现代多读送气清音。",
+    "全浊": "全浊声母。清化规律：平声多读送气清音，仄声多读不送气清音。",
+    "次浊": "次浊声母（鼻音、边音、半元音），现代多读鼻音 / 边音 / 零声母。",
+}
+
+
+def get_niu_class(niu):
+    for k, v in NIU_CLASS.items():
+        if niu in v:
+            return k
+    return ""
+
+
+def get_niu_note(niu):
+    cls = get_niu_class(niu)
+    return "%s母 —— %s" % (niu, CLASS_NOTES.get(cls, ""))
+
+
+def load_region_map():
+    """读取行政区 → 方言 转换表。"""
+    with open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "static", "js", "dialect_region_map.json"),
+            encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+def get_ipa_region_set():
+    """已有方言记音（dialect_ipa）数据的行政区集合。"""
+    return {r for (r,) in db.session.query(DialectIpa.region).distinct().all()}
+
+
+def build_shengmu_table(region):
+    """
+    生成某行政区的「古今声母对比表」数据。
+
+    返回 None 表示该行政区没有 dialect_ipa 数据（页面显示"暂无信息"）。
+    返回结构：
+      {
+        "total_words": 计入统计的字数,
+        "total_count": 计数总量（含穷举展开）,
+        "groups": [
+          {"name","note","max_rows",
+           "subs":[{"label","niu","pz","note",
+                    "readings":[{"sheng","count","words":[例字]}]}]}
+        ]
+      }
+    """
+    ipa_rows = (db.session.query(DialectIpa.word, DialectIpa.sheng,
+                                 DialectIpa.yun, DialectIpa.diao)
+                .filter(DialectIpa.region == region,
+                        DialectIpa.is_primary == 1).all())
+    if not ipa_rows:
+        return None
+
+    # 字 → 该字所有有效中古音地位
+    ent_by_word = {}
+    for e in Entry.query.filter(Entry.mid_niu != "", Entry.mid_diao != "").all():
+        ent_by_word.setdefault(e.word, []).append(e)
+
+    cnt = Counter()             # (niu, pz, sheng) -> 字数
+    words = defaultdict(set)    # (niu, pz, sheng) -> {字}
+    all_words = set()
+    total_count = 0
+
+    for word, sheng, _yun, _diao in ipa_rows:
+        all_words.add(word)
+        for e in ent_by_word.get(word, []):
+            pz = "平" if e.mid_diao == "平" else "仄"
+            key = (e.mid_niu, pz, sheng)
+            cnt[key] += 1
+            words[key].add(word)
+            total_count += 1
+
+    groups = []
+    for gname, nius in NIU_GROUPS:
+        subs = []
+        for niu in nius:
+            # 全浊母按古调分「平 / 仄」两栏；其余母不分（pz_val=""，表示平仄合并）
+            if niu in QUAN_ZHUO:
+                pzs = [("平", "平"), ("仄", "仄")]
+            else:
+                pzs = [("", "")]
+            for pz_val, pz_label in pzs:
+                agg_cnt = defaultdict(int)
+                agg_words = defaultdict(set)
+                for (n, p, s), c in cnt.items():
+                    if n != niu:
+                        continue
+                    if pz_val and p != pz_val:      # 拆平仄时只要对应调
+                        continue
+                    agg_cnt[s] += c
+                    agg_words[s] |= words[(n, p, s)]
+
+                readings = [
+                    {"sheng": s, "count": c, "words": sorted(agg_words[s])}
+                    for s, c in agg_cnt.items()
+                ]
+                if not readings:
+                    continue
+                readings.sort(key=lambda x: (-x["count"], x["sheng"]))
+                label = niu + ("平" if pz_val == "平" else "仄" if pz_val else "")
+                note = get_niu_note(niu)
+                if pz_val:
+                    note += "（按古调取「%s」声字）" % pz_label
+                subs.append({
+                    "label": label, "niu": niu, "pz": pz_val,
+                    "note": note, "readings": readings,
+                })
+        if not subs:
+            continue
+        max_rows = max(len(s["readings"]) for s in subs)
+
+        # 逐组解析：每个母取读法最多的那一档，列几个例字
+        examples = []
+        for s in subs:
+            top = s["readings"][0]
+            examples.append({
+                "label": s["label"],
+                "sheng": top["sheng"],
+                "count": top["count"],
+                "sample": top["words"][:6],
+            })
+        groups.append({
+            "name": gname,
+            "note": GROUP_NOTES.get(gname, ""),
+            "subs": subs,
+            "max_rows": max_rows,
+            "examples": examples,
+        })
+
+    return {
+        "region": region,
+        "total_words": len(all_words),
+        "total_count": total_count,
+        "groups": groups,
+    }
+
+
+def short_region_name(region):
+    """
+    从完整行政区名中取一个简短称呼，用于表格标题。
+    例：安徽省蚌埠市 → 蚌埠；湖南省常德市 → 常德；
+        湖北省恩施土家族苗族自治州恩施市红土乡 → 恩施
+    """
+    s = re.sub(r"^.+?(?:省|自治区|特别行政区)", "", region)   # 去省级前缀
+    names = re.findall(r"([\u4e00-\u9fa5]{1,10}?)(?:市|县|区|州)", s)
+    if not names:
+        names = re.findall(r"([\u4e00-\u9fa5]{1,10}?)(?:镇|乡|街道)", s)
+    name = names[-1] if names else s
+    for suf in ("土家族", "苗族", "回族", "壮族", "维吾尔", "藏族", "彝族",
+                "侗族", "白族", "傣族", "哈尼族", "傈僳族", "布依族",
+                "朝鲜族", "满族", "自治"):
+        name = name.replace(suf, "")
+    return name or region
+
+
+@app.route("/mid-compare/<region>")
+@login_required
+def mid_compare(region):
+    """古今声母对比表 —— 展示某个行政区的表格。"""
+    data = build_shengmu_table(region)
+    dialect = ""
+    for item in load_region_map():
+        if item["region"] == region:
+            dialect = item["dialect"]
+            break
+    return render_template(
+        "mid_compare.html",
+        region=region,
+        short_name=short_region_name(region),
+        dialect=dialect,
+        data=data,
+        has_data=data is not None,
+    )
+
+
+@app.route("/mid-compare/<region>/detail")
+@login_required
+def mid_compare_detail(region):
+    """
+    下钻：点击表中的某个数字后，列出所有符合条件的「字 + 完整 IPA + 中古音地位」。
+
+    参数：niu（中古母）、pz（平/仄，空表示不分）、sheng（现代声母）
+    """
+    niu = request.args.get("niu", "").strip()
+    pz = request.args.get("pz", "").strip()
+    sheng = request.args.get("sheng", "").strip()
+
+    ipa_rows = (db.session.query(DialectIpa)
+                .filter(DialectIpa.region == region,
+                        DialectIpa.is_primary == 1,
+                        DialectIpa.sheng == sheng).all())
+    ent_by_word = defaultdict(list)
+    for e in Entry.query.filter(Entry.mid_niu != "", Entry.mid_diao != "").all():
+        ent_by_word[e.word].append(e)
+
+    items = []
+    for r in ipa_rows:
+        for e in ent_by_word.get(r.word, []):
+            row_pz = "平" if e.mid_diao == "平" else "仄"
+            if e.mid_niu != niu:
+                continue
+            if pz and row_pz != pz:
+                continue
+            items.append({
+                "word": r.word,
+                "sheng": r.sheng,
+                "yun": r.yun,
+                "diao": r.diao,
+                "ipa": compose_ipa(r.sheng, r.yun, r.diao),
+                "sheng_raw": r.sheng_raw,
+                "seq": r.seq,
+                "she": e.mid_she, "deng": e.mid_deng, "hu": e.mid_hu,
+                "mid_diao": e.mid_diao, "mid_yun": e.mid_yun, "niu": e.mid_niu,
+                "entry_id": e.id,
+            })
+    items.sort(key=lambda x: (x["word"], x["ipa"]))
+
+    return render_template(
+        "mid_compare_detail.html",
+        region=region, niu=niu, pz=pz, sheng=sheng,
+        items=items,
+        title_label="%s%s × 今读 %s" % (niu, pz, sheng),
     )
 
 

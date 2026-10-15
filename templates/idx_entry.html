@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}{{ row.word }} · {{ row.code }}{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="sm-crumb">
+        <a href="{{ url_for("idx_overview") }}">&larr; 索引总览</a>
+        {% if region %}<span class="sm-sep">|</span>
+        <a href="{{ url_for("idx_region", code=region.code) }}">{{ region.short_name }}</a>{% endif %}
+    </div>
+
+    <div class="sm-titlebar">
+        <span style="font-size:26px;">{{ row.word }}</span>
+        <span style="margin-left:10px;font-size:13px;color:var(--color-text-secondary,#666);">
+            {{ category_label.get(row.category, row.category) }}</span>
+        {% if row.pinyin %}<span style="margin-left:10px;color:var(--color-text-secondary,#666);">{{ row.pinyin }}</span>{% endif %}
+        {% if row.ipa %}<span style="margin-left:10px;font-family:var(--font-mono,monospace);color:#185FA5;">{{ row.ipa }}</span>{% endif %}
+    </div>
+
+    <div class="sm-meta">
+        编号：<strong style="font-family:var(--font-mono,monospace);">{{ row.code }}</strong>
+        {% if region %}<span class="sm-sep">|</span>{{ region.name }}{% endif %}
+        {% if region and region.dialect %}<span class="sm-sep">|</span>{{ region.dialect }}{% endif %}
+    </div>
+
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">编号解析</h3>
+    <div class="sm-meta" style="display:block;line-height:2;">
+        <span style="font-family:var(--font-mono,monospace);background:#E6F1FB;border:0.5px solid #185FA5;border-radius:6px;padding:2px 10px;">{{ code_parts.category }}</span>
+        词条编号（ZI 单字 / CI 短语 / JU 句子 / YU 长篇）
+        <span style="margin:0 6px;color:#888;">-</span>
+        <span style="font-family:var(--font-mono,monospace);background:#B5D4F4;border:0.5px solid #185FA5;border-radius:6px;padding:2px 10px;">{{ code_parts.region_code }}</span>
+        地区编号（GB/T 2260—2007{% if region and region.sub_code %}，县以下加两位词序码{% endif %}）{% if region %}：{{ region.short_name }}{% endif %}
+        <span style="margin:0 6px;color:#888;">-</span>
+        <span style="font-family:var(--font-mono,monospace);background:#85B7EB;border:0.5px solid #185FA5;border-radius:6px;padding:2px 10px;">{{ code_parts.seq }}</span>
+        六位流水（该点第 {{ code_parts.seq|int }} 个条目）
+    </div>
+
+    {% if row.category == "ZI" %}
+    <!-- ============ 单字：读音 + 音韵地位 ============ -->
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">读音</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <tbody>
+            <tr><th style="width:130px;">字</th><td style="font-size:18px;">{{ row.word }}</td></tr>
+            <tr><th>现代汉语拼音</th><td>{{ row.pinyin or "（多音字，拼音待对齐后补）" }}</td></tr>
+            <tr><th>国际音标（IPA）</th><td style="font-family:var(--font-mono,monospace);font-size:15px;">{{ row.ipa }}</td></tr>
+            <tr><th>IPA 拆分</th><td style="font-family:var(--font-mono,monospace);">声母 {{ row.ipa_sheng or "—" }} ｜ 韵母 {{ row.ipa_yun or "—" }} ｜ 声调 {{ row.ipa_diao or "—" }}</td></tr>
+        </tbody>
+    </table>
+    </div>
+
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">音韵地位</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <tbody>
+            <tr>
+                <th style="width:130px;">中古音</th>
+                <td style="font-family:var(--font-mono,monospace);">
+                    {% if row.mid_she or row.mid_niu %}{{ row.mid_she }} {{ row.mid_deng }} {{ row.mid_hu }} {{ row.mid_diao }} {{ row.mid_yun }} {{ row.mid_niu }}{% else %}—{% endif %}
+                    <span style="color:#888;font-size:12px;">（摄 / 等 / 呼 / 调 / 韵 / 纽）</span>
+                </td>
+            </tr>
+            <tr><th>上古音</th><td>{% if row.old_niu or row.old_yun %}{{ row.old_niu }} {{ row.old_yun }}（纽 / 韵）{% else %}—{% endif %}</td></tr>
+            <tr><th>古音声韵母</th><td>{% if row.gu_shengmu or row.gu_yunmu %}{{ row.gu_shengmu }} {{ row.gu_yunmu }}（D3 手册）{% else %}—{% endif %}</td></tr>
+            <tr><th>反切</th><td>{% if row.fanqie_shang or row.fanqie_xia %}{{ row.fanqie_shang }} {{ row.fanqie_xia }}（上字 / 下字）{% else %}—{% endif %}</td></tr>
+            <tr>
+                <th>映射状态</th>
+                <td>
+                    {% if row.pos_status == "已映射" %}
+                    <span style="color:#3B6D11;font-weight:500;">已映射</span> — {{ pos_status_text["已映射"] }}
+                    {% elif row.pos_status == "多音字待对齐" %}
+                    <span style="color:#854F0B;font-weight:500;">多音字待对齐</span> — {{ pos_status_text["多音字待对齐"] }}
+                    {% else %}
+                    <span style="color:#888;font-weight:500;">无中古音数据</span> — {{ pos_status_text["无中古音数据"] }}
+                    {% endif %}
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    </div>
+
+    {% else %}
+    <!-- ============ 词 / 句 / 长篇：普通话文本，方言读音待录入 ============ -->
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">文本内容</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <tbody>
+            <tr>
+                <th style="width:130px;">
+                    {% if row.category == "CI" %}短语{% elif row.category == "JU" %}句子{% else %}篇名{% endif %}
+                </th>
+                <td style="font-size:16px;">{{ row.word }}</td>
+            </tr>
+            {% if row.category == "CI" %}
+            <tr><th>现代汉语拼音</th><td>{{ row.pinyin or "—" }}</td></tr>
+            <tr><th>变调拼音</th><td>{{ extra.pinyin_trans if extra and extra.pinyin_trans else "—" }}</td></tr>
+            {% endif %}
+            {% if row.category == "YU" and extra %}
+            <tr><th>篇章内容</th><td style="white-space:pre-wrap;line-height:1.9;">{{ extra.content }}</td></tr>
+            {% endif %}
+            <tr>
+                <th>方言读音</th>
+                <td><span style="color:#185FA5;font-weight:500;">待录入</span> — {{ pos_status_text["待录方言读音"] }}</td>
+            </tr>
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+
+    {% if recordings %}
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">
+        录音（{{ recordings|length }} 条）</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr><th style="width:44px;">#</th><th>播放</th><th>文件</th><th>录音 IPA</th><th>映射方式</th></tr>
+        </thead>
+        <tbody>
+            {% for a in recordings %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td>
+                    <audio controls preload="none" style="height:32px;width:220px;"
+                           src="{{ url_for('idx_serve_audio', filename=a.audio_file) }}"></audio>
+                </td>
+                <td style="font-size:12px;color:var(--color-text-secondary,#666);">{{ a.audio_file }}</td>
+                <td style="font-family:var(--font-mono,monospace);">{{ a.ipa or "—" }}</td>
+                <td style="font-size:12px;">
+                    {% if a.map_method == "精确" %}<span style="color:#3B6D11;">精确（IPA 命中）</span>
+                    {% elif a.map_method == "精确(归一化)" %}<span style="color:#3B6D11;">精确（送气符归一化后命中）</span>
+                    {% elif a.map_method == "唯一" %}<span style="color:#3B6D11;">唯一（该字在此点仅一读）</span>
+                    {% elif a.map_method == "满射" %}<span style="color:#854F0B;" title="多音字多映射：每个读音至少分配到一条录音">满射（多音字分配）</span>
+                    {% elif a.map_method == "随机" %}<span style="color:#854F0B;" title="多音字多映射：录音数少于读音数，随机分配">随机（多音字分配）</span>
+                    {% elif a.map_method == "按篇名" %}<span style="color:#3B6D11;">按篇名</span>
+                    {% else %}<span style="color:#888;">{{ a.map_method or "—" }}</span>{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="form-hint" style="margin-top:6px;">
+        说明：标注「精确」的录音由 IPA 与条目精确配对；「满射 / 随机」为多音字多映射分配
+        （每个读音至少一条 / 录音少于读音时随机），后续可人工核查校正。
+    </p>
+    {% endif %}
+
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">溯源</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <tbody>
+            <tr>
+                <th style="width:130px;">源表</th>
+                <td>{% if row.category == "ZI" %}dialect.db · dialect_ipa（记音表）{% elif row.category == "CI" %}dialect.db · phrase_raw（词表）{% elif row.category == "JU" %}dialect.db · sentence_raw（句表）{% else %}dialect.db · passage_raw（长篇语料表）{% endif %}
+                    ，源行 id = {{ row.legacy_entry_id or "—" }}</td>
+            </tr>
+            {% if row.category == "ZI" %}
+            <tr><th>旧库词条 id</th><td>{{ row.legacy_entry_id or "—" }}（dialect.db · entry 表）</td></tr>
+            <tr><th>调查表编号</th><td>编号1 {{ row.seq or "—" }} ｜ 编号2 {{ row.rec_id or "—" }}</td></tr>
+            <tr><th>声母原始写法</th><td>{{ row.sheng_raw or "—" }}<span style="color:#888;font-size:12px;">（送气符归一化前的源表写法）</span></td></tr>
+            {% endif %}
+            <tr><th>录音文件</th><td>{{ row.audio_file or "（该条目暂无录音）" }}{% if row.audio_count %}（主录音，共 {{ row.audio_count }} 条）{% endif %}</td></tr>
+            <tr><th>数据来源</th><td>{{ row.source }} ｜ 导入时间 {{ row.created_at }}</td></tr>
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}

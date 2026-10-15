@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}方言索引 - 汉语方言采录展示平台{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="sm-titlebar">汉语方言索引库</div>
+
+    <div class="sm-meta">
+        编号规则：<strong>词条编号 - 地区编号 - 条目编号</strong>（例 ZI-422827-000002）<span class="sm-sep">|</span>
+        词条编号四类：<strong>ZI 单字 / CI 短语 / JU 句子 / YU 长篇</strong><span class="sm-sep">|</span>
+        地区编号采用 GB/T 2260—2007 至县级，县以下加两位词序码<span class="sm-sep">|</span>
+        一个流水号 = 一个条目在一个方言点的一个读音
+    </div>
+
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(total) }}</div>
+            <div class="stat-label">索引条目总数</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ regions|length }}</div>
+            <div class="stat-label">已录入方言点</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(status_stat.get("已映射", 0)) }}</div>
+            <div class="stat-label">音韵地位已映射</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(status_stat.get("多音字待对齐", 0)) }}</div>
+            <div class="stat-label">多音字待对齐</div>
+        </div>
+    </div>
+
+    <div class="sm-crumb" style="margin-top:18px;">
+        <form action="{{ url_for("idx_search") }}" method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="text" name="q" value="" placeholder="输入编号 / 字 / 词语 / 拼音 / IPA 检索"
+                   style="flex:1;min-width:240px;padding:8px 12px;border:1px solid var(--color-border-tertiary,#d8d6cf);border-radius:8px;">
+            <select name="type" style="padding:8px 10px;border:1px solid var(--color-border-tertiary,#d8d6cf);border-radius:8px;">
+                <option value="all">全部字段</option>
+                <option value="code">编号</option>
+                <option value="word">字 / 词语</option>
+                <option value="pinyin">拼音</option>
+                <option value="ipa">IPA</option>
+            </select>
+            <button type="submit" class="btn btn-primary">检索</button>
+        </form>
+    </div>
+
+    <h3 style="margin:22px 0 10px;font-size:15px;font-weight:500;">方言点（按省份）</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>省</th><th>地区编号</th><th>方言点</th><th>方言归属</th><th>层级</th><th>发音条目</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in regions %}
+            <tr>
+                <td>{{ r.province_name }}</td>
+                <td style="font-family:var(--font-mono,monospace);">{{ r.code }}</td>
+                <td><a href="{{ url_for("idx_region", code=r.code) }}">{{ r.short_name }}</a>
+                    <span style="color:var(--color-text-tertiary,#888);font-size:12px;">{{ r.name }}</span></td>
+                <td>{{ r.dialect or "—" }}</td>
+                <td>{% if r.level == "city" %}地级{% elif r.level == "county" %}县级{% else %}县以下{% endif %}</td>
+                <td style="text-align:right;">{{ "{:,}".format(r.cnt) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    <h3 style="margin:22px 0 10px;font-size:15px;font-weight:500;">语料库（已按编号规则发号，方言读音待录入）</h3>
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(corpus.phrase) }}</div>
+            <div class="stat-label"><a href="{{ url_for("idx_corpus", ctype="phrase") }}">词表（短语）· CI</a></div>
+            <div style="font-size:12px;color:var(--color-text-tertiary,#888);margin-top:2px;">
+                {{ cat_stat["CI"].first_code }} ~ {{ cat_stat["CI"].last_code }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(corpus.sentence) }}</div>
+            <div class="stat-label"><a href="{{ url_for("idx_corpus", ctype="sentence") }}">句表 · JU</a></div>
+            <div style="font-size:12px;color:var(--color-text-tertiary,#888);margin-top:2px;">
+                {{ cat_stat["JU"].first_code }} ~ {{ cat_stat["JU"].last_code }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(corpus.passage) }}</div>
+            <div class="stat-label"><a href="{{ url_for("idx_corpus", ctype="passage") }}">长篇语料 · YU</a></div>
+            <div style="font-size:12px;color:var(--color-text-tertiary,#888);margin-top:2px;">
+                {{ cat_stat["YU"].first_code }} ~ {{ cat_stat["YU"].last_code }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ corpus.user }}</div>
+            <div class="stat-label">注册用户（已导入）</div>
+        </div>
+    </div>
+
+    <p class="form-hint" style="margin-top:16px;">
+        说明：① CI/JU/YU 暂按普通话点位（000000）发号，录入某方言点读音后按对应点位补发新编号；
+        ② 多音字条目中音韵地位待对齐的 {{ "{:,}".format(status_stat.get("多音字待对齐", 0)) }} 条将在
+        AI 对应 + 人工核查后补齐；③ 录音文件映射（IPA↔音频）功能建设中。
+    </p>
+</div>
+{% endblock %}

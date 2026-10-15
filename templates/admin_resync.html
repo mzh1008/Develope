@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}重建索引{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="sm-crumb">
+        <a href="{{ url_for("idx_overview") }}">&larr; 索引总览</a>
+    </div>
+
+    <div class="sm-titlebar">
+        <span style="font-size:22px;">重建索引</span>
+    </div>
+
+    <div class="sm-meta" style="display:block;line-height:2;">
+        <code>entry_index</code> 是由写入侧源表派生的<b>只读索引</b>：
+        编号 + 字 + 拼音 + IPA + 音韵地位全部内联。<br>
+        采集 / 审核通过 / 导入 / 编辑等操作改动的是源表，<b>需重建索引后</b>网站才显示最新数据。
+    </div>
+
+    <h3 style="margin:20px 0 8px;font-size:15px;font-weight:500;">当前数据量</h3>
+    <div class="table-responsive">
+    <table class="data-table">
+        <tbody>
+            <tr><th style="width:180px;">entry_index（派生索引）</th>
+                <td>{{ "{:,}".format(counts.entry_index) }} 行</td></tr>
+            <tr><th>entry（字目·音韵地位）</th>
+                <td>{{ "{:,}".format(counts.entry) }} 行</td></tr>
+            <tr><th>dialect_ipa（记音）</th>
+                <td>{{ "{:,}".format(counts.dialect_ipa) }} 行</td></tr>
+            <tr><th>audio_record（录音）</th>
+                <td>{{ "{:,}".format(counts.audio_record) }} 行</td></tr>
+        </tbody>
+    </table>
+    </div>
+
+    <form method="post" style="margin-top:20px;">
+        <button type="submit" class="btn btn-primary">开始重建索引</button>
+        <span class="form-hint" style="margin-left:10px;">
+            后台执行，约 1 分钟；期间网站可正常浏览（内容为重建前状态）。
+        </span>
+    </form>
+
+</div>
+{% endblock %}

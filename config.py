@@ -67,25 +67,35 @@ class Config:
     #   - 等用户量大了，可以无缝迁移到 MySQL/PostgreSQL，代码几乎不用改
     #
     # sqlite:/// 后面的部分是数据库文件的路径
-    # os.path.join(BASEDIR, 'dialect.db') 的意思是把文件放在项目根目录，叫 dialect.db
+    # 【2026-10-14 迁移】所有数据（含 entry/dialect_ipa/音频/申请/投票）已并入
+    # dialect_index.db，旧的 dialect.db / dialect_apply.db / dialect_modify.db /
+    # dialect_contributor.db 退役（归档不删除）。默认库指向索引库。
     SQLALCHEMY_DATABASE_URI = os.environ.get(
         "DATABASE_URL"
-    ) or "sqlite:///" + os.path.join(BASEDIR, "dialect.db")
+    ) or "sqlite:///" + os.path.join(BASEDIR, "dialect_index.db")
 
     # =========================================================================
-    # 第二个/第三个数据库：添加申请库 + 修改申请库（SQLALCHEMY_BINDS 多库绑定）
+    # 多库绑定（原 apply/modify/contributor 三个附属库均已并入索引库）
     # =========================================================================
-    # 展示库（dialect.db）只存已确定的权威数据；
-    #   - 用户申请"添加"词条 → 记入 dialect_apply.db（AddRequest）
-    #   - 用户申请"修改"已有词条 → 记入 dialect_modify.db（ModifyRequest，含完整词条信息）
-    # 管理员审核通过后，才把结果写入展示库。
-    # 键名对应 models.py 中的 __bind_key__：apply / modify
+    # 四张申请表（add_request/modify_request/contributor_apply/contributor_vote）
+    # 已迁入 dialect_index.db；这里三个绑定仍保留键名（兼容旧代码），但指向同一文件。
+    # 键名对应 models.py 中的 __bind_key__（现已全部移除，走默认库）。
     SQLALCHEMY_BINDS = {
-        "apply": "sqlite:///" + os.path.join(BASEDIR, "dialect_apply.db"),
-        "modify": "sqlite:///" + os.path.join(BASEDIR, "dialect_modify.db"),
-        # 第四个库：语料贡献者申请（含投票记录）
-        "contributor": "sqlite:///" + os.path.join(BASEDIR, "dialect_contributor.db"),
+        "apply": "sqlite:///" + os.path.join(BASEDIR, "dialect_index.db"),
+        "modify": "sqlite:///" + os.path.join(BASEDIR, "dialect_index.db"),
+        "contributor": "sqlite:///" + os.path.join(BASEDIR, "dialect_index.db"),
+        # 方言索引库（三段式编号 ZI-地区码-流水 的承载库）
+        "index": "sqlite:///" + os.path.join(BASEDIR, "dialect_index.db"),
     }
+
+    # =========================================================================
+    # 索引数据库（dialect_index.db）
+    # =========================================================================
+    # 新索引体系（词条编号-地区编号-条目编号）的独立 SQLite 文件。
+    # app.py 用 SQLAlchemy Core 只读接入（不走 ORM，避免与展示库模型重名冲突）。
+    # 可用环境变量 INDEX_DB_NAME 切换文件名（测试/演练用），默认 dialect_index.db。
+    INDEX_DB_NAME = os.environ.get("INDEX_DB_NAME") or "dialect_index.db"
+    INDEX_DB_PATH = os.path.join(BASEDIR, INDEX_DB_NAME)
 
     # 关闭 SQLAlchemy 的"修改追踪"功能，省内存
     # 这个功能用于追踪对象的每一次修改，我们的场景用不上
