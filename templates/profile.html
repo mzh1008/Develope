@@ -1,106 +1,179 @@
 <!--
 ============================================================================
-profile.html — 个人信息页面
+profile.html — 个人中心
 ============================================================================
-1. 基本信息（昵称/账号/电话/密码修改）
-2. 详细信息补录/修改（与注册第二步同格式，复用共用片段）
-3. 贡献统计
+【UI 改版 2026-10-15】按 Figma 画板「个人中心」重做：
+  第一行：基本信息（247×75）+ 我的贡献（90×75）
+  第二行：详细信息（342×88）
+  整块 342 设计 px 居中；字段值统一做成绿色小胶囊（bg #496a5f 85%）。
+
+两个表单各自独立提交（都 POST 到 /profile）：
+  · 基本信息 → 用户名 / 手机号 / 改密码（后端按字段名区分处理）
+  · 详细信息 → 带 form_type=detail，走 _save_profile_detail
+详细信息区的字段名与 id 完全沿用 _profile_form_fields.html 的约定
+（birthYear/birthMonth/region-province/livedList/langList…），
+所以 _profile_form_js.html 不用改逻辑即可继续驱动三级联动与多条目增删。
+尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 27 节）。
 ============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}个人中心 - 方言调查软件{% endblock %}
+{% block title %}个人中心 · 汉语方言采录展示平台{% endblock %}
+
+<!-- 顶栏右侧：设计稿为米色「返回首页」胶囊 -->
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">个人中心</h1>
+<div class="pf-page">
+    <h1 class="search-title">个人中心</h1>
 
-    <!-- 个人信息卡片 -->
-    <div class="profile-card">
-        <h2>基本信息</h2>
-        <form method="POST" action="{{ url_for('profile') }}" class="profile-form">
-            <div class="form-group">
-                <label class="form-label">用户名</label>
-                <input type="text" name="username" class="form-input"
-                       value="{{ current_user.username }}">
-            </div>
+    <div class="pf-grid">
+        <div class="pf-row1">
+            <!-- ==================== 基本信息 ==================== -->
+            <form class="pf-card pf-card--basic" method="POST" action="{{ url_for('profile') }}">
+                <h2 class="pf-card-title">基本信息</h2>
+                <h2 class="pf-card-title pf-card-title--mid">修改密码</h2>
+                <p class="pf-hint">如需修改密码，请先输入旧密码</p>
 
-            <div class="form-group">
-                <label class="form-label">账号</label>
-                <input type="text" class="form-input" value="{{ current_user.account }}" disabled>
-                <span class="form-hint">账号不可修改</span>
-            </div>
+                <div class="pf-fields">
+                    <label class="pf-label" for="pfUsername">用户姓名</label>
+                    <input class="pf-chip" type="text" id="pfUsername" name="username"
+                           value="{{ current_user.username }}">
 
-            <div class="form-group">
-                <label class="form-label">手机号码</label>
-                <input type="tel" name="phone" class="form-input"
-                       value="{{ current_user.phone }}" placeholder="未绑定">
-            </div>
+                    <label class="pf-label" for="pfAccount">账号</label>
+                    <input class="pf-chip" type="text" id="pfAccount"
+                           value="{{ current_user.account }}" disabled title="账号不可修改">
 
-            <h3>修改密码</h3>
-            <div class="form-group">
-                <label class="form-label">旧密码</label>
-                <input type="password" name="old_password" class="form-input"
-                       placeholder="如需修改密码，请先输入旧密码">
-            </div>
-            <div class="form-group">
-                <label class="form-label">新密码</label>
-                <input type="password" name="new_password" class="form-input"
-                       placeholder="输入新密码">
-            </div>
+                    <label class="pf-label" for="pfPhone">手机号</label>
+                    <input class="pf-chip" type="tel" id="pfPhone" name="phone"
+                           value="{{ current_user.phone or '' }}" placeholder="未绑定">
+                </div>
 
-            <button type="submit" class="btn btn-primary">保存修改</button>
+                <div class="pf-fields pf-fields--right">
+                    <label class="pf-label" for="pfOldPwd">旧密码</label>
+                    <input class="pf-chip" type="password" id="pfOldPwd" name="old_password"
+                           autocomplete="current-password">
+
+                    <label class="pf-label" for="pfNewPwd">新密码</label>
+                    <input class="pf-chip" type="password" id="pfNewPwd" name="new_password"
+                           autocomplete="new-password">
+                </div>
+
+                <button type="submit" class="pf-btn">保存修改</button>
+            </form>
+
+            <!-- ==================== 我的贡献 ==================== -->
+            <div class="pf-card pf-card--contrib">
+                <h2 class="pf-card-title pf-card-title--center">我的贡献</h2>
+
+                <div class="pf-stats">
+                    <div class="pf-stat">
+                        <span class="pf-stat-value">{{ my_entries }}</span>
+                        <span class="pf-stat-label">贡献词条数</span>
+                    </div>
+                    <div class="pf-stat">
+                        <span class="pf-stat-value">{{ my_records }}</span>
+                        <span class="pf-stat-label">提交记录数</span>
+                    </div>
+                    <div class="pf-stat">
+                        <span class="pf-stat-value">{{ current_user.points }}</span>
+                        <span class="pf-stat-label">总积分</span>
+                    </div>
+                </div>
+
+                <div class="pf-points">
+                    <p>积分规则：</p>
+                    <ul>
+                        <li>贡献单字：1分/条</li>
+                        <li>贡献短语：2分/条</li>
+                        <li>贡献句子：3分/条</li>
+                        <li>贡献长篇语料：5分/条</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 详细信息 ==================== -->
+        <form class="pf-card pf-card--detail" method="POST"
+              action="{{ url_for('profile') }}" id="profileForm">
+            <input type="hidden" name="form_type" value="detail">
+            <h2 class="pf-card-title">详细信息</h2>
+            <button type="submit" class="pf-btn">保存修改</button>
+
+            <div class="pf-detail">
+                <!-- 出生年月 -->
+                <div class="pf-drow">
+                    <span class="pf-label">出生年月</span>
+                    <select id="birthYear" class="pf-chip pf-chip--xs" aria-label="出生年份"></select>
+                    <select id="birthMonth" class="pf-chip pf-chip--xs" aria-label="出生月份"></select>
+                    <input type="hidden" name="birth_month" id="birthMonthValue"
+                           value="{{ pf.birth_month or '' }}">
+                </div>
+
+                <!-- 籍贯：省 / 市 / 区县 / 街道镇（选填） -->
+                <div class="pf-drow">
+                    <span class="pf-label">籍贯</span>
+                    <select class="pf-chip pf-chip--xs region-province" aria-label="籍贯省"></select>
+                    <select class="pf-chip pf-chip--md region-city" aria-label="籍贯市"></select>
+                    <select class="pf-chip pf-chip--md region-county" aria-label="籍贯区县"></select>
+                    <input class="pf-chip pf-chip--md" type="text" id="nativePlaceDetail"
+                           name="native_place_detail" placeholder="街道/镇（选填）"
+                           value="{{ pf.native_place_detail or '' }}">
+                    <input type="hidden" name="native_place" id="nativePlaceValue"
+                           value="{{ pf.native_place or '' }}">
+                </div>
+
+                <!-- 职业 + 受教育程度
+                     设计稿这一行只画了「职业」，右侧整片留空；
+                     受教育程度是后端 _save_profile_detail 必读的字段
+                     （缺了会被清空），所以放进这片空位。 -->
+                <div class="pf-drow">
+                    <span class="pf-label">职业</span>
+                    <input class="pf-chip pf-chip--xs" type="text" name="occupation"
+                           placeholder="如学生" value="{{ pf.occupation or '' }}">
+                    <span class="pf-label pf-label--gap">受教育程度</span>
+                    <select class="pf-chip pf-chip--md" name="education" aria-label="受教育程度">
+                        <option value="">请选择</option>
+                        {% for level in ['小学及以下', '初中', '高中', '大学专科', '大学本科', '研究生'] %}
+                        <option value="{{ level }}"
+                                {% if pf.education == level %}selected{% endif %}>{{ level }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- 幼年语言环境 / 幼年和谁长大（均选填） -->
+                <div class="pf-drow pf-drow--wide">
+                    <span class="pf-label">幼年语言环境</span>
+                    <input class="pf-chip pf-chip--lg" type="text" name="childhood_language"
+                           placeholder="（选填）如长辈说武汉话"
+                           value="{{ pf.childhood_language or '' }}">
+                    <span class="pf-label pf-label--mid">幼年和谁长大</span>
+                    <input class="pf-chip pf-chip--lg" type="text" name="childhood_caregiver"
+                           placeholder="（选填）如和爷爷奶奶"
+                           value="{{ pf.childhood_caregiver or '' }}">
+                </div>
+
+                <!-- 居住超三年（多条目，脚本按回显逐条生成） -->
+                <div class="pf-drow pf-drow--multi">
+                    <span class="pf-label">居住超三年</span>
+                    <div class="pf-list" id="livedList"></div>
+                </div>
+
+                <!-- 能说的方言（多条目） -->
+                <div class="pf-drow pf-drow--multi">
+                    <span class="pf-label">能说的方言</span>
+                    <div class="pf-list" id="langList"></div>
+                </div>
+            </div>
         </form>
-    </div>
-
-    <!-- 详细信息（补录/修改，与注册第二步同格式） -->
-    <div class="profile-card">
-        <h2>详细信息
-            {% if current_user.profile_completed %}
-            <span class="form-hint" style="font-weight:normal;">（已填写，可修改）</span>
-            {% else %}
-            <span class="form-hint" style="font-weight:normal;color:#c62828;">（尚未填写，建议补录）</span>
-            {% endif %}
-        </h2>
-        <div style="max-width:720px;">
-            {% set form_action = url_for('profile') %}
-            {% set form_type = 'detail' %}
-            {% set submit_text = '保存详细信息' %}
-            {% include "_profile_form_fields.html" with context %}
-        </div>
-    </div>
-
-    <!-- 贡献统计 -->
-    <div class="profile-card">
-        <h2>我的贡献</h2>
-        <div class="stats-row">
-            <div class="stat-card">
-                <div class="stat-number">{{ my_entries }}</div>
-                <div class="stat-label">贡献词条数</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">{{ my_records }}</div>
-                <div class="stat-label">提交记录数</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">{{ current_user.points }}</div>
-                <div class="stat-label">总积分</div>
-            </div>
-        </div>
-
-        <div class="points-info">
-            <p><strong>积分规则：</strong></p>
-            <ul>
-                <li>贡献单字：1分/条</li>
-                <li>贡献短语：2分/条</li>
-                <li>贡献句子：3分/条</li>
-                <li>贡献长篇语料：5分/条</li>
-            </ul>
-        </div>
     </div>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
+{# 个人中心是补录场景：不做必填强校验；compact=true 让脚本生成胶囊样式的多条目行 #}
 {% set strict = false %}
+{% set compact = true %}
 {% include "_profile_form_js.html" with context %}
 {% endblock %}

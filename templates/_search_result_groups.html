@@ -1,0 +1,52 @@
+<!--
+============================================================================
+_search_result_groups.html — 搜索结果的「方言点分组 + 读音记录」
+============================================================================
+设计稿（画板「搜索结果」）里，词条概要行下面是两列方言点分组条：
+  内蒙古自治区赤峰市 --- 北京官话-朝峰片2条   ［▾］
+  ┌──────────────────────────────────────┐
+  │ 声：—  韵：—  调：—  IPA：—   ▶ 0:00/0:00 🔊 │
+  └──────────────────────────────────────┘
+第一组默认展开，其余折叠（与设计稿一致：左组展开、右组收起）。
+
+本片段在 search_results.html 的循环里 include，直接复用外层的
+item.records_by_region / region_dialect_map，不单独传参。
+============================================================================
+-->
+<div class="sr-groups">
+    {% for region, records in item.records_by_region.items() %}
+    <div class="sr-group">
+        <button type="button" class="sr-group-head"
+                aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                onclick="toggleSrGroup(this)">
+            {{ region }}{% if region_dialect_map.get(region) %} --- {{ region_dialect_map[region] }}{% endif %}{{ records|length }}条
+            <span class="sr-caret" aria-hidden="true"></span>
+        </button>
+        <div class="sr-group-body"{% if not loop.first %} hidden{% endif %}>
+            {% for rec in records %}
+            <div class="sr-record">
+                <div class="sr-record-text">
+                    <span>声：{{ rec.ipa_sheng or '—' }}</span>
+                    <span>韵：{{ rec.ipa_yun or '—' }}</span>
+                    <span>调：{{ rec.ipa_diao or '—' }}</span>
+                    <span class="sr-ipa">IPA：{{ rec.ipa or '—' }}</span>
+                </div>
+                {% if rec.audio_file %}
+                <!-- 精简播放器：原生 audio 藏起来，界面由 .sr-player 承担 -->
+                <div class="sr-player">
+                    <button type="button" class="sr-play" aria-label="播放"></button>
+                    <span class="sr-body">
+                        <span class="sr-time">0:00/0:00</span>
+                        <span class="sr-track"><span class="sr-fill"></span></span>
+                    </span>
+                    <span class="sr-sound" aria-hidden="true"></span>
+                    <audio preload="none"
+                           src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>

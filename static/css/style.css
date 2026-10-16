@@ -41,20 +41,53 @@ CSS 基础概念（给中文系同学）：
    比如主色调改了，只需要改一行 --primary，不用全文搜索替换。
 */
 :root {
-    --primary: #1a73e8;        /* 主色调：蓝色，用于按钮、链接 */
-    --primary-dark: #1557b0;   /* 深蓝色：按钮悬停时 */
-    --success: #0d904f;        /* 绿色：成功提示 */
-    --danger: #d93025;         /* 红色：错误/危险提示 */
-    --warning: #f9ab00;        /* 黄色：警告提示 */
-    --info: #1967d2;           /* 蓝色：信息提示 */
-    --text: #202124;           /* 文字颜色：深灰（纯黑太刺眼） */
-    --text-secondary: #5f6368; /* 次要文字 */
-    --bg: #f8f9fa;             /* 页面背景 */
-    --card-bg: #ffffff;        /* 卡片背景 */
-    --border: #dadce0;         /* 边框颜色 */
+    /* =====================================================================
+       设计稿色板（取样自 Figma《方言调查》画板，2026-10-15）
+       改动这里即可全站换肤。
+       ===================================================================== */
+    --brand: #496a5f;          /* 顶栏深青绿（画板 24:267 / 24:268 取样） */
+    --brand-dark: #3c574d;     /* 顶栏深色（悬停/描边） */
+    --brand-brown: #7d5e42;    /* 顶栏中段棕（画板 24:269 取样） */
+    --paper: #eeddc9;          /* 宣纸底：页面背景（画板 24:246 取样） */
+    --paper-light: #f6f0dd;    /* 卡片米白：内容卡、输入框（画板 24:272 取样） */
+    --paper-mid: #e0cfb6;      /* 次级米色：分隔、浅底 */
+    --brown: #63422c;          /* 深棕：画框、正文强调（画板 24:244 取样） */
+    --brown-mid: #7d5e42;      /* 中棕：次级文字、图标 */
+    --seal: #901018;           /* 印章朱红：logo、强调 */
+    --ink: #2c2c2c;            /* 墨字 */
+
+    /* =====================================================================
+       语义变量（映射到设计稿色板；旧样式引用这些变量，自动换色）
+       ===================================================================== */
+    --primary: #63422c;        /* 主色（深棕）：按钮、链接 */
+    --primary-dark: #4a3020;   /* 主色悬停 */
+    --success: #4a7c59;        /* 成功：偏青绿，与顶栏同调 */
+    --danger: #901018;         /* 危险：印章朱红 */
+    --warning: #a8761f;        /* 警告：赭黄 */
+    --info: #496a5f;           /* 信息：深青绿 */
+    --text: #2c2c2c;           /* 正文墨色 */
+    --text-secondary: #7a6a58; /* 次要文字：暖棕灰（原为冷灰，改暖调） */
+    --bg: #eeddc9;             /* 页面背景：宣纸 */
+    --card-bg: #f6f0dd;        /* 卡片背景：米白 */
+    --border: #cdbba1;         /* 边框：浅褐 */
     --radius: 8px;             /* 圆角 */
-    --shadow: 0 1px 3px rgba(0,0,0,0.12); /* 阴影 */
+    --shadow: 0 1px 3px rgba(99,66,44,0.15); /* 阴影：暖调 */
     --font-size: 16px;         /* 基础字号（手机舒适阅读的最小字号） */
+
+    /* 字体：正文宋体系（中式），标题可用 --font-title */
+    --font-body: "Songti SC", "SimSun", "Noto Serif SC", "Source Han Serif SC",
+                 "PingFang SC", "Microsoft YaHei", serif;
+    --font-title: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "SimSun", serif;
+
+    /* =====================================================================
+       --u =「1 个设计 px」的实际长度。
+       Figma 画板 409×262 整体等比缩放铺满视口：
+       横向最多占 94vw，纵向最多占 97vh，取较小者，保证不出现滚动条。
+       骨架与首页所有尺寸都写成 calc(N * var(--u))，N 即设计稿实测值。
+       ===================================================================== */
+    /* 画板 409×262 最外那圈棕色＝显示器边框，不是 UI，仍按纸面 397.6×250 换算，
+       纸面铺满视口（全屏）。 */
+    --u: min(94vw / 397.6, 100vh / 253);
 }
 
 /* 基础样式 */
@@ -96,7 +129,7 @@ a:hover {
     position: sticky;  /* 吸顶效果：滚动时导航栏始终在顶部 */
     top: 0;
     z-index: 100;  /* 确保导航栏在所有元素之上 */
-    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 4px rgba(60,40,25,0.22);
 }
 
 .nav-container {
@@ -288,11 +321,11 @@ a:hover {
 .form-input:focus {
     outline: none;  /* 去掉浏览器默认的聚焦轮廓 */
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(26,115,232,0.15);
+    box-shadow: 0 0 0 3px rgba(96,64,40,0.15);
 }
 
 .form-input:disabled {
-    background-color: #f1f3f4;
+    background-color: #e6dccb;
     color: var(--text-secondary);
 }
 
@@ -357,7 +390,7 @@ a:hover {
 }
 
 .btn-outline:hover {
-    background-color: rgba(26,115,232,0.05);
+    background-color: rgba(96,64,40,0.06);
 }
 
 .btn-block {
@@ -448,7 +481,7 @@ a:hover {
 .action-card:hover {
     text-decoration: none;
     transform: translateY(-2px);  /* 悬停时微微上浮 */
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    box-shadow: 0 4px 12px rgba(60,40,25,0.16);
 }
 
 .action-card-review {
@@ -637,7 +670,7 @@ a:hover {
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    background-color: #f8f9fa;
+    background-color: var(--paper-light);
     cursor: pointer;
     font-size: 0.9rem;
     font-weight: 500;
@@ -703,7 +736,7 @@ a:hover {
     align-items: center;
     gap: 8px;
     padding: 12px 16px;
-    background-color: #f1f3f4;
+    background-color: #e6dccb;
     cursor: pointer;
     font-weight: 500;
     font-size: 0.95rem;
@@ -726,7 +759,7 @@ a:hover {
 
 .region-body .record-item {
     padding: 12px 16px;
-    border-bottom: 1px solid #f1f3f4;
+    border-bottom: 1px solid #e6dccb;
 }
 
 .region-body .record-item:last-child {
@@ -735,7 +768,7 @@ a:hover {
 
 .record-item {
     padding: 12px 16px;
-    border-bottom: 1px solid #f1f3f4;
+    border-bottom: 1px solid #e6dccb;
 }
 
 .record-item:last-child {
@@ -802,7 +835,7 @@ a:hover {
 }
 
 .data-table tr:hover {
-    background-color: #f8f9fa;
+    background-color: var(--paper-light);
 }
 
 /* =========================================================================
@@ -860,7 +893,7 @@ a:hover {
     align-items: center;
     gap: 8px;
     padding: 10px 0;
-    border-bottom: 1px solid #f1f3f4;
+    border-bottom: 1px solid #e6dccb;
 }
 
 .entry-word {
@@ -937,7 +970,7 @@ a:hover {
     padding: 4px 8px;
     border: 1px solid var(--border);
     border-radius: 4px;
-    background: #f8f9fa;
+    background: var(--paper-light);
     cursor: pointer;
     font-size: 0.85rem;
     font-family: "Gentium Plus", "Charis SIL", "Lucida Sans Unicode", serif;
@@ -1136,7 +1169,7 @@ a:hover {
     transition: background-color 0.2s;
 }
 .import-file-label:hover {
-    background-color: #1557b0;
+    background-color: #4a3020;
 }
 .import-hint {
     margin-top: 8px;
@@ -1195,7 +1228,7 @@ a:hover {
     font-size: 0.85rem;
 }
 .preview-table th {
-    background-color: #f1f3f4;
+    background-color: #e6dccb;
     padding: 6px 8px;
     text-align: left;
     font-weight: 500;
@@ -1277,7 +1310,7 @@ a:hover {
     gap: 6px;
     margin-top: 8px;
     padding-top: 8px;
-    border-top: 1px solid #f1f3f4;
+    border-top: 1px solid #e6dccb;
 }
 
 /* =========================================================================
@@ -1293,7 +1326,7 @@ a:hover {
 }
 
 .phonology-item {
-    background: #f8f9fa;
+    background: var(--paper-light);
     padding: 4px 10px;
     border-radius: 4px;
 }
@@ -1324,7 +1357,7 @@ a:hover {
 }
 
 .correction-card:hover {
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 8px rgba(60,40,25,0.12);
     border-color: var(--primary);
 }
 
@@ -1447,9 +1480,9 @@ a:hover {
 }
 
 .sm-chip-on {
-    border-color: #1a73e8;
+    border-color: var(--brown);
     background: #e8f0fe;
-    color: #1557b0;
+    color: #4a3020;
     font-weight: 500;
 }
 
@@ -1571,7 +1604,7 @@ a:hover {
     min-width: 28px;
     padding: 0 4px;
     border-radius: 3px;
-    color: #1a73e8;
+    color: var(--brown);
 }
 
 .sm-num a:hover {
@@ -1601,7 +1634,7 @@ a:hover {
     font-size: 1.05rem;
     margin: 22px 0 6px;
     padding-left: 8px;
-    border-left: 4px solid #1a73e8;
+    border-left: 4px solid var(--brown);
 }
 
 .sm-ana {
@@ -1641,7 +1674,7 @@ a:hover {
 
 .sm-ana-ipa {
     font-weight: 600;
-    color: #1557b0;
+    color: #4a3020;
 }
 
 /* 例字：红色 */
@@ -1715,7 +1748,7 @@ a:hover {
 }
 
 .sm-full {
-    color: #1557b0;
+    color: #4a3020;
     font-weight: 600;
 }
 
@@ -1735,4 +1768,2315 @@ a:hover {
     .sm-titlebar {
         font-size: 0.96rem;
     }
+}
+
+/* =========================================================================
+   21.【UI 改版】全局骨架 —— 严格对齐 Figma 设计稿
+   参考画板：首页——普通用户版本 / 管理员版本（409 × 262）
+   等比放大：设计稿 409px 宽 → 网页内容区 1180px（系数 ≈ 2.885）
+   色板与素材：:root 变量 + static/img/（seal / hero-title / cloud-band）
+   ========================================================================= */
+
+/* --- 21.1 宣纸底：纸色 + 水墨晕染 + 古书页纹理 --- */
+body {
+    font-family: var(--font-body);
+    color: var(--ink);
+    background-color: var(--paper);
+    padding: 0;
+    background-image:
+        url("../img/paper-bg.jpg"),
+        repeating-linear-gradient(112deg, rgba(125,94,66,.030) 0 2px, rgba(125,94,66,0) 2px 8px);
+    background-repeat: no-repeat, repeat;
+    background-position: center top, center;
+    background-size: cover, auto;
+    background-attachment: fixed, scroll;
+}
+
+/* --- 21.2 页面容器：画板最外圈棕色＝显示器边框，非 UI；纸面铺满视口（全屏） --- */
+.page-frame {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+    position: relative;
+}
+.page-paper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background-color: var(--paper);
+    /* 水墨层：从顶栏下沿起铺，高度取「页面高的 125% 再减 72 设计单位」，并让下沿越出纸面。
+       画板里水墨的云山是贴着祥云回纹带的（画板节点 背景美化 1 = (6,29) 397×232，
+       底部云山压在回纹带上），如果按 100% 拉满，页面比画板高时云山会飘到中段，
+       回纹带上面就空出一条平色带 —— 即「底部背景断开、被盖住」。
+       现在把水墨的 80% 高度处对准回纹带上沿（回纹带+页脚距页底约 35 设计单位），
+       云山便顺着页面下沿收尾，底部的背景与回纹带自然衔接。 */
+    background-image: url("../img/bg/ink-v2.png");
+    background-repeat: no-repeat;
+    background-position: 0 calc(23 * var(--u));
+    background-size: 100% calc(125% - 72 * var(--u));
+    border-radius: 0;
+    overflow: hidden;
+}
+
+/* --- 21.3 顶栏：三栏栅格，中段棕色承托品牌，名称居中、操作区靠右 --- */
+.site-header {
+    background: var(--brand);
+    color: #fff;
+}
+
+.site-header .header-inner {
+    display: grid;
+    /* 设计稿顶栏三段：绿 117 / 棕 163 / 绿 117（合计 397.6 设计 px） */
+    grid-template-columns: 29.4% 41% 29.6%;
+    height: calc(23 * var(--u));
+}
+
+/* 印章 + 平台信息（中段棕色带，对应画板 24:269） */
+.brand-mark {
+    grid-column: 1;
+    align-self: center;
+    /* 左栏（绿区）内水平居中：画板上它左距 4、右距 2 设计 px，是居中的 */
+    justify-self: center;
+    width: calc(111 * var(--u));
+    height: calc(23 * var(--u));
+    /* 画板左上角的手写「方言怀梓」（与首页主视觉同一张素材）；
+       素材是深棕笔迹，顶栏底色是深青绿，需要反成白色才看得清。 */
+    background: url("../img/hero-title.png") center center / 100% auto no-repeat;
+    filter: brightness(0) invert(1);
+}
+.brand {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: calc(3.5 * var(--u));
+    padding: 0 calc(3.7 * var(--u));
+    background: var(--brand-brown);
+    color: #fff;
+    text-decoration: none;
+    overflow: hidden;
+}
+.brand:hover { text-decoration: none; opacity: .94; }
+
+.brand-seal {
+    width: calc(22.5 * var(--u));
+    height: calc(22.5 * var(--u));
+    flex: none;
+    background: url("../img/seal.png") center/contain no-repeat;
+}
+
+.brand-text { display: flex; flex-direction: column; min-width: 0; }
+.brand-line1 { display: flex; align-items: baseline; gap: calc(3.4 * var(--u)); }
+.brand-name { font-size: calc(5 * var(--u)); font-weight: 700; letter-spacing: calc(.34 * var(--u)); white-space: nowrap; }
+.brand-sub  { font-size: calc(5 * var(--u)); color: var(--paper-light); opacity: .92; letter-spacing: calc(.14 * var(--u)); white-space: nowrap; }
+.brand-code { font-size: calc(3 * var(--u)); opacity: .78; letter-spacing: calc(.34 * var(--u)); margin-top: calc(.7 * var(--u)); }
+
+/* 右侧操作区 */
+.header-actions {
+    grid-column: 3;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: calc(1 * var(--u));
+    padding: 0 0 0 calc(13.6 * var(--u));
+    overflow: hidden;
+}
+
+/* 顶栏按钮（返回首页 / 返回搜索 …） */
+.header-btn {
+    color: #fff;
+    background: rgba(255,255,255,.10);
+    border: 1px solid rgba(255,255,255,.42);
+    border-radius: calc(.7 * var(--u));
+    padding: calc(1.4 * var(--u)) calc(3 * var(--u));
+    font-size: calc(4 * var(--u));
+    line-height: 1.5;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .15s, border-color .15s;
+}
+.header-btn:hover {
+    background: rgba(255,255,255,.22);
+    border-color: rgba(255,255,255,.7);
+    text-decoration: none;
+}
+
+/* 顶栏文字链接 */
+.header-link {
+    color: #fff;
+    opacity: .9;
+    font-size: calc(4 * var(--u));
+    text-decoration: none;
+    padding: calc(1.4 * var(--u)) calc(.7 * var(--u));
+    white-space: nowrap;
+}
+.header-link:hover { opacity: 1; text-decoration: underline; }
+
+/* 首页顶栏搜索框（设计稿：米色长条 + 左侧放大镜） */
+.header-search {
+    display: flex;
+    align-items: center;
+    gap: calc(2.7 * var(--u));
+    background: rgba(246,240,221,.87);
+    border-radius: calc(6.25 * var(--u));
+    padding: 0 calc(5 * var(--u));
+    width: calc(77.5 * var(--u));
+    height: calc(12.5 * var(--u));
+    flex: none;
+}
+.header-search .search-icon {
+    flex: none;
+    display: block;
+    width: calc(5 * var(--u));
+    height: calc(5 * var(--u));
+    color: var(--brown);
+    opacity: .9;
+}
+.header-search input {
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: calc(4 * var(--u));
+    color: var(--ink);
+    font-family: var(--font-body);
+    width: 100%;
+    min-width: 0;
+}
+.header-search input::placeholder { color: var(--brown-mid); opacity: .75; }
+.header-search button {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    font-size: calc(4 * var(--u));
+    color: var(--brown);
+    line-height: 1;
+    flex: none;
+}
+
+/* --- 21.4 祥云回纹带（设计稿：纸面全宽，高 25 设计 px） ---
+   注意：这里的素材已做抠底处理（原图是 RGB 不透明，纸色 238,222,200），
+   否则整条回纹带会盖住后面的水墨，底部出现「被盖住」的横向硬边。
+   原不透明版本留在 static/img/figma/cloud-band.png。 */
+.cloud-band {
+    height: calc(25 * var(--u));
+    margin-top: calc(14 * var(--u));
+    background: url("../img/cloud-band.png") repeat-x center / auto 100%;
+}
+
+/* --- 21.5 页脚：单行项目名，紧贴回纹带下沿 --- */
+.site-footer {
+    /* 设计稿页脚是紧贴回纹带下沿的一行小字（实测约 9 设计 px）；
+       原来 line-height 1.6 + 上下内边距会让它占 15.6 设计 px，
+       在「高度受限」的窗口（--u 由 100vh/253 决定）下把整页顶出视口。
+       收紧后所有页面都落在 253 设计 px 的高度预算内。 */
+    padding: calc(1 * var(--u)) calc(7 * var(--u)) calc(2 * var(--u));
+    line-height: 1.1;
+    text-align: center;
+    font-size: calc(6 * var(--u));
+    color: var(--brown);
+    letter-spacing: calc(.34 * var(--u));
+}
+.site-footer p { margin: 0; }
+
+/* --- 21.6 主内容容器 --- */
+.page-shell {
+    flex: 1 0 auto;
+    padding: 0 calc(18 * var(--u));
+    min-height: 0;
+    position: relative;
+    z-index: 2;
+}
+
+/* 页面标题（内页通用） */
+.page-title {
+    font-family: var(--font-title);
+    font-size: 1.55rem;
+    font-weight: 400;
+    color: var(--brown);
+    letter-spacing: 4px;
+    text-align: center;
+    margin: 26px 0 22px;
+}
+
+/* --- 21.7 通用卡（直角 + 深棕细线，半透明底） --- */
+.paper-card,
+.card {
+    background: rgba(246,240,221,.55);
+    border: 1px solid var(--brown);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* --- 21.8 主视觉大字（设计稿 298×72 设计 px） --- */
+.hero-title {
+    display: block;
+    width: calc(298 * var(--u));
+    max-width: 100%;
+    margin: 0 auto;
+    height: auto;
+}
+
+/* --- 21.9 窄屏兜底（本项目以电脑端为主） --- */
+@media (max-width: 900px) {
+    /* 窄屏改为「铺满宽度 + 固定设计单位」，不再按视口比例缩放整块画板 */
+    :root { --u: 2.6px; }
+    .site-header .header-inner { grid-template-columns: 1fr; height: auto; }
+    .brand {
+        grid-column: 1;
+        padding: calc(3 * var(--u)) calc(4.5 * var(--u));
+        flex-wrap: wrap;
+    }
+    .brand-line1 { flex-wrap: wrap; gap: calc(1.5 * var(--u)) calc(3 * var(--u)); }
+    .brand-name, .brand-sub { white-space: normal; }
+    .header-actions {
+        grid-column: 1;
+        flex-wrap: wrap;
+        padding: calc(3.5 * var(--u)) calc(4.5 * var(--u));
+    }
+    .header-search { width: 100%; flex: 1 1 auto; }
+    .page-shell { padding: 0 calc(8 * var(--u)); }
+    .hero-title { width: 100%; margin-bottom: calc(2 * var(--u)); }
+    /* 窄屏主视觉变矮，取消上移，避免卡片压住字 */
+    .home-page .stat-row { margin-top: 0; }
+    .home-page .home-minor { margin: calc(3 * var(--u)) 0 0; }
+    .cloud-band { margin-top: calc(6 * var(--u)); }
+    /* 窄屏页面很高，水墨层若仍按页高比例拉伸会糊成一片；
+       改为按原比例缩放、贴住页面底沿，云山同样收在回纹带处。 */
+    .page-paper {
+        background-position: 0 bottom;
+        background-size: 100% auto;
+    }
+}
+
+@media (max-width: 600px) {
+    .brand-sub { display: none; }
+}
+
+/* =========================================================================
+   22. 首页（画板「首页——普通用户版本 / 管理员版本」）
+   结构：主视觉「方音怀梓」图 → 2 张统计卡 → 3~4 张入口卡 → 次要信息
+   比例：统计卡 / 入口卡均高约 19%~20% 画板高；卡片左右成组，间距一致
+   ========================================================================= */
+
+.home-page { padding: 0; }
+
+/* --- 统计卡：设计稿 175×51 设计 px，间距 9 设计 px --- */
+.stat-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: calc(9 * var(--u));
+    /* 主视觉素材自带上下留白，卡片按设计稿上移 8 设计 px */
+    margin: calc(-8 * var(--u)) 0 calc(9 * var(--u));
+}
+
+.stat-card {
+    border: 1px solid var(--brown);
+    background: rgba(246,240,221,.72);
+    min-height: calc(51 * var(--u));
+    padding: calc(6 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.stat-card .stat-label {
+    font-size: calc(7 * var(--u));
+    color: var(--brown);
+    letter-spacing: calc(.34 * var(--u));
+}
+
+.stat-card .stat-value {
+    font-size: calc(4.6 * var(--u));
+    color: var(--brown);
+    letter-spacing: calc(.34 * var(--u));
+    margin-top: calc(2 * var(--u));
+}
+
+/* --- 入口卡：设计稿 3 卡各 112×55、4 卡各 83×52 设计 px --- */
+.entry-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: calc(13 * var(--u));
+}
+.entry-row.is-admin { grid-template-columns: repeat(4, 1fr); gap: calc(9 * var(--u)); }
+
+.entry-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    border: 1px solid var(--brown);
+    background: rgba(246,240,221,.72);
+    min-height: calc(55 * var(--u));
+    padding: calc(6.5 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));
+    text-align: center;
+    color: var(--ink);
+    text-decoration: none;
+    transition: background .16s ease;
+}
+.entry-row.is-admin .entry-card { min-height: calc(52 * var(--u)); }
+.entry-card:hover {
+    background: rgba(246,240,221,.95);
+    text-decoration: none;
+}
+
+.entry-card h2 {
+    font-family: var(--font-title);
+    font-size: calc(7 * var(--u));
+    font-weight: 400;
+    color: var(--brown);
+    letter-spacing: calc(1.7 * var(--u));
+    text-indent: calc(1.7 * var(--u));
+    margin: 0 0 calc(4 * var(--u));
+}
+
+.entry-card p {
+    margin: 0;
+    font-size: calc(5 * var(--u));
+    line-height: 1.6;
+    color: var(--brown-mid);
+    letter-spacing: calc(.1 * var(--u));
+}
+
+/* --- 首页次要信息行 --- */
+.home-minor {
+    /* 次要信息行放进「入口卡—回纹带」之间的 42px 留白，不改变设计稿底部节奏 */
+    margin: calc(2.7 * var(--u)) 0 calc(-15 * var(--u));
+    text-align: center;
+    font-size: calc(3.6 * var(--u));
+    color: var(--brown-mid);
+    line-height: 1.5;
+}
+.home-minor a { color: var(--brown); text-decoration: none; }
+.home-minor a:hover { text-decoration: underline; }
+.home-minor .sep { margin: 0 9px; opacity: .45; }
+.home-minor .badge-dot {
+    display: inline-block;
+    background: var(--seal);
+    color: #fff;
+    padding: 1px 7px;
+    font-size: .7rem;
+    margin-left: 5px;
+}
+
+@media (max-width: 900px) {
+    .entry-row,
+    .entry-row.is-admin { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+    .stat-row,
+    .entry-row,
+    .entry-row.is-admin { grid-template-columns: 1fr; }
+}
+
+/* =========================================================================
+   23. 搜索页（画板「搜索页面——词条 / 国际音标搜索 / 拼音搜索 / 同音字表」）
+   四张画板共用一套外壳：标题 → 4 个页签 → 表单面板。
+   设计稿实测（409×262 画板内的设计 px）：
+     标题 top 43、字号 9；页签行 top 60、高 11、间距 19（宽 32/42/32/32）
+     表单内容列 x 106~301（宽 195）居中；面板首行距页签行下沿 6
+     同音字表为 367×140 大框，框内自带滚动轴（设计稿备注）
+   ========================================================================= */
+
+/* 顶栏「返回首页」：设计稿是米色胶囊 + 棕色字，与深绿顶栏上的白字按钮区分 */
+.header-btn--light {
+    background: var(--paper-light);
+    border-color: var(--brown-mid);
+    color: var(--brown);
+}
+.header-btn--light:hover {
+    background: #fff;
+    border-color: var(--brown);
+    color: var(--brown);
+}
+
+/* 底部负边距：把「内容底 → 回纹带」的间距压回设计稿的 5 设计 px
+   （画板实测：拼音页按钮下沿 217、回纹带 222）。首页同款处理见 .home-minor */
+.search-page {
+    padding: calc(14 * var(--u)) 0 0;
+    margin-bottom: calc(-11 * var(--u));
+}
+
+/* --- 页面标题（设计稿 top 43、字号 9、楷体、深棕） --- */
+.search-title {
+    font-family: var(--font-title);
+    font-size: calc(9 * var(--u));
+    font-weight: 400;
+    color: var(--brown);
+    letter-spacing: calc(.7 * var(--u));
+    line-height: 1.15;
+    text-align: center;
+    margin: 0;
+}
+
+/* --- 4 个页签：等高胶囊，整行居中 ---
+   注意：.search-tabs / .search-tab 是旧版全站的“下划线页签”（见第 545 行，
+   语料贡献人投票页 contributor_review.html 仍在用），
+   新版搜索页的胶囊样式必须限定在 .search-page 内，避免波及那些页面。 */
+.search-page .search-tabs {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: calc(19 * var(--u));
+    margin-top: calc(6 * var(--u));
+}
+.search-page .search-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: calc(11 * var(--u));
+    min-width: calc(32 * var(--u));
+    padding: 0 calc(3 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    color: var(--brown);
+    font-size: calc(6 * var(--u));
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+/* 「国际音标搜索」比其它页签宽 10 设计 px */
+.search-page .search-tab--wide { min-width: calc(42 * var(--u)); }
+.search-page .search-tab:hover { background: var(--paper-mid); text-decoration: none; }
+/* 当前页签：设计稿四签同色，这里借品牌深青绿标示当前态 */
+.search-page .search-tab.is-active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #fff;
+}
+/* 无权限页签（同音字表仅语料贡献人可用） */
+.search-page .search-tab.is-locked { opacity: .5; cursor: not-allowed; }
+
+/* --- 表单面板：195 设计 px 内容列居中 --- */
+.s-panel {
+    width: calc(195 * var(--u));
+    margin: calc(6 * var(--u)) auto 0;
+}
+/* 国际音标页：设计稿输入行距页签 18（其余面板 6） */
+.s-panel--ipa { margin-top: calc(18 * var(--u)); }
+
+/* 输入行：米色圆角输入框（160）+ 深棕「搜索」小按钮（32）+ 间隙 3 */
+.s-inputrow {
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--u));
+}
+.s-inputrow + .s-inputrow { margin-top: calc(8 * var(--u)); }
+/* 「词条类型」选项行 → 第一行输入框：设计稿 77→89，扣掉行高后约 5 */
+.s-optrow + .s-inputrow { margin-top: calc(5 * var(--u)); }
+
+.s-field {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    width: calc(160 * var(--u));
+    height: calc(20 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(8 * var(--u));
+    padding: 0 calc(3 * var(--u)) 0 calc(16 * var(--u));
+}
+/* 放大镜：设计稿里的手绘图标，取自同一素材图的裁切（static/img/figma/search-glyph.png） */
+.s-field .s-icon {
+    position: absolute;
+    left: calc(3 * var(--u));
+    top: 50%;
+    transform: translateY(-50%);
+    width: calc(11 * var(--u));
+    height: calc(12 * var(--u));
+    background: url("../img/figma/search-glyph.png") center/contain no-repeat;
+    opacity: .88;
+    pointer-events: none;
+}
+
+.s-input {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    outline: none;
+    font-family: var(--font-body);
+    font-size: calc(6 * var(--u));
+    color: var(--ink);
+}
+.s-input::placeholder { color: var(--brown-mid); opacity: .8; }
+
+/* 深棕小按钮（搜索 / IPA键盘） */
+.s-btn-inline {
+    flex: none;
+    width: calc(32 * var(--u));
+    height: calc(20 * var(--u));
+    background: var(--brown-mid);
+    border: none;
+    border-radius: calc(4 * var(--u));
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: calc(7 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+    transition: background .15s ease;
+}
+.s-btn-inline:hover { background: var(--brown); }
+/* 「IPA键盘」四个字更长，字号收一档避免溢出 */
+.s-btn-inline--tight { font-size: calc(5 * var(--u)); letter-spacing: 0; }
+
+/* 选项行：左侧标签 + 右侧圆形单选（词条类型 / 匹配模式 / 搜索范围） */
+.s-optrow {
+    display: flex;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    margin-top: calc(10 * var(--u));
+}
+/* 词条页第一行「词条类型」紧贴页签下沿，不加额外上间距。
+   （用类名而不是 :first-child —— 表单里还有隐藏域 / 隐藏键盘面板等兄弟节点） */
+.s-panel--entry > .s-optrow { margin-top: 0; }
+.s-label {
+    flex: none;
+    font-size: calc(6 * var(--u));
+    color: var(--brown-mid);
+    line-height: 1;
+}
+.s-optrow-items {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: calc(6 * var(--u));
+}
+.s-optrow--wide .s-optrow-items { gap: calc(14 * var(--u)); }
+
+.s-radio {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(2 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.s-radio input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    margin: 0;
+    pointer-events: none;
+}
+.s-radio .s-dot {
+    flex: none;
+    width: calc(6 * var(--u));
+    height: calc(6 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: 50%;
+    transition: background .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.s-radio input:checked + .s-dot {
+    background: var(--brand);
+    border-color: var(--brand);
+    box-shadow: inset 0 0 0 calc(1.2 * var(--u)) var(--paper-light);
+}
+.s-radio input:focus-visible + .s-dot { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* --- 选择行政区：设计稿 195×63 的米色框，框内气泡可滚动点选 --- */
+.s-regionbox {
+    display: flex;
+    flex-direction: column;
+    gap: calc(3 * var(--u));
+    width: 100%;
+    height: calc(63 * var(--u));
+    margin-top: calc(11 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    padding: calc(5 * var(--u)) calc(5 * var(--u)) calc(4 * var(--u));
+}
+/* 国际音标页：框在页面中按内容展开，不固定高度 */
+.s-regionbox--auto { height: auto; max-height: calc(63 * var(--u)); }
+.s-regionbox-head {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: calc(4 * var(--u));
+}
+.s-hint-mini { font-size: calc(3 * var(--u)); color: var(--brown-mid); opacity: .85; }
+/* 已选行政区时的「清除」链接：推到标题行右端 */
+.s-clear {
+    margin-left: auto;
+    color: var(--brand);
+    opacity: 1;
+    text-decoration: underline;
+}
+.s-clear:hover { color: var(--seal); }
+.s-regionbox-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: calc(3 * var(--u));
+    overflow-y: auto;
+}
+.s-regionbox-body::-webkit-scrollbar { width: calc(2 * var(--u)); }
+.s-regionbox-body::-webkit-scrollbar-thumb {
+    background: var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+    opacity: .5;
+}
+
+.s-chip {
+    flex: none;
+    display: inline-block;
+    padding: calc(.8 * var(--u)) calc(2.4 * var(--u));
+    background: transparent;
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    color: var(--brown-mid);
+    font-family: var(--font-body);
+    font-size: calc(4.2 * var(--u));
+    line-height: 1.4;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.s-chip:hover { background: var(--paper-mid); }
+.s-chip.is-on {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #fff;
+}
+
+/* --- 主按钮（点击搜索同音字 / 开始检索） --- */
+.s-submitrow {
+    display: flex;
+    justify-content: center;
+    margin-top: calc(20 * var(--u));
+}
+.s-btn-cta {
+    min-width: calc(130 * var(--u));
+    height: calc(20 * var(--u));
+    padding: 0 calc(6 * var(--u));
+    background: var(--brown-mid);
+    border: none;
+    border-radius: calc(4 * var(--u));
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: calc(7 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+    transition: background .15s ease;
+}
+.s-btn-cta:hover { background: var(--brown); }
+/* 拼音页「开始检索」：设计稿 95×14、更深的棕 */
+.s-btn-cta--sm {
+    min-width: calc(95 * var(--u));
+    height: calc(14 * var(--u));
+    background: var(--brown);
+}
+.s-btn-cta--sm:hover { background: #4a3020; }
+
+/* --- 拼音页：字段列 130 设计 px 居中，提示文字在下方 --- */
+.s-fieldcol {
+    width: calc(130 * var(--u));
+    margin: 0 auto;
+}
+.s-fieldcol + .s-fieldcol { margin-top: calc(12 * var(--u)); }
+.s-fieldlabel {
+    display: block;
+    font-size: calc(7 * var(--u));
+    color: var(--brown);
+    line-height: 1.2;
+    margin-bottom: calc(4 * var(--u));
+}
+.s-input--plain {
+    width: 100%;
+    height: calc(20 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(5 * var(--u));
+    padding: 0 calc(4 * var(--u));
+    font-family: var(--font-body);
+    font-size: calc(6 * var(--u));
+    color: var(--ink);
+    outline: none;
+}
+.s-note {
+    margin: calc(5 * var(--u)) 0 0;
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+    color: var(--brown-mid);
+}
+
+/* 拼音页：设计稿首行距页签 12（其余面板 6），提交按钮距提示 7 */
+.s-panel--pinyin { margin-top: calc(12 * var(--u)); }
+.s-panel--pinyin .s-submitrow { margin-top: calc(7 * var(--u)); }
+
+/* --- 同音字表：设计稿 367×140 大框，表格放入后由框内滚动轴承载 --- */
+.s-frame {
+    height: calc(140 * var(--u));
+    margin-top: calc(6 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    padding: calc(6 * var(--u));
+    overflow-y: auto;
+}
+.s-frame::-webkit-scrollbar { width: calc(3 * var(--u)); }
+.s-frame::-webkit-scrollbar-thumb {
+    background: var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+}
+
+/* 框内同音字表：沿用原有「韵母 → 声母 → 声调」结构，只换配色 */
+.s-frame .yunmu-nav {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: calc(3 * var(--u));
+    margin: 0 0 calc(6 * var(--u));
+    padding: calc(4 * var(--u));
+    background: rgba(246,240,221,.6);
+    border: 1px solid var(--paper-mid);
+    border-radius: calc(4 * var(--u));
+    max-height: calc(70 * var(--u));
+    overflow-y: auto;
+}
+.s-frame .yunmu-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(1.5 * var(--u));
+    padding: calc(1.6 * var(--u)) calc(1 * var(--u));
+    background: transparent;
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4.4 * var(--u));
+    line-height: 1.3;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background .15s ease, color .15s ease;
+}
+.s-frame .yunmu-chip:hover {
+    background: var(--paper-mid);
+    color: var(--brown);
+    text-decoration: none;
+}
+.s-frame .yunmu-chip.active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #fff;
+}
+.s-frame .chip-count { font-size: .75em; opacity: .75; }
+
+.s-frame .homophone-meta {
+    display: flex;
+    align-items: baseline;
+    gap: calc(3 * var(--u));
+    font-size: calc(4.4 * var(--u));
+    color: var(--brown-mid);
+    margin-bottom: calc(4 * var(--u));
+}
+.s-frame .yunmu-badge {
+    display: inline-block;
+    padding: calc(.4 * var(--u)) calc(2 * var(--u));
+    background: var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    color: #fff;
+    font-size: calc(5 * var(--u));
+}
+.s-frame .homophone-row {
+    display: flex;
+    align-items: baseline;
+    gap: calc(5 * var(--u));
+    padding: calc(1.6 * var(--u)) calc(1 * var(--u));
+    border-bottom: 1px dashed var(--paper-mid);
+}
+.s-frame .homophone-row:last-child { border-bottom: none; }
+.s-frame .homophone-shengmu {
+    flex: 0 0 calc(26 * var(--u));
+    font-size: calc(5 * var(--u));
+    color: var(--brown);
+    text-align: center;
+}
+.s-frame .homophone-words {
+    flex: 1;
+    font-size: calc(5.4 * var(--u));
+    line-height: 2;
+    letter-spacing: calc(1 * var(--u));
+    color: var(--ink);
+}
+.s-frame .char-tone { white-space: nowrap; margin-right: calc(4 * var(--u)); }
+.s-frame .tone-mark {
+    color: var(--brown-mid);
+    font-size: .66em;
+    vertical-align: super;
+    letter-spacing: 0;
+}
+.s-frame .empty-state {
+    padding: calc(10 * var(--u));
+    text-align: center;
+    color: var(--brown-mid);
+    font-size: calc(5 * var(--u));
+}
+
+/* --- 窄屏兜底：页签换行、内容列铺满 --- */
+@media (max-width: 900px) {
+    .search-page .search-tabs { flex-wrap: wrap; gap: calc(6 * var(--u)); }
+    .s-panel { width: 100%; max-width: calc(300 * var(--u)); }
+    .s-field { flex: 1 1 auto; width: auto; }
+}
+
+/* =========================================================================
+   24. 搜索结果页（画板「搜索结果」，409×262 中的设计 px 实测）
+   外壳沿用第 23 节的 .search-page / .search-title（标题样式与搜索页一致），
+   标题下是一块 367×150 的大框，框内自带滚动轴，自上而下依次是：
+     摘要行（搜索词 | 类别 | 共 N 条，右侧挂分页与导出）
+     → 词条概要行（32×32 大字卡 + 类型/修改 + 声母韵母声调 + 上古/中古/反切四片）
+     → 方言点分组条（两列，各 162×14）→ 展开后的记录行（声韵调 IPA + 播放器）
+   ========================================================================= */
+
+/* --- 结果框：设计稿 367×150，框内滚动 --- */
+.sr-frame {
+    height: calc(150 * var(--u));
+    margin-top: calc(14 * var(--u));
+    padding: calc(5 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    overflow-y: auto;
+}
+.sr-frame::-webkit-scrollbar { width: calc(3 * var(--u)); }
+.sr-frame::-webkit-scrollbar-thumb {
+    background: var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+}
+
+/* --- 摘要行 + 右侧分页/导出 --- */
+.sr-topbar {
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+    line-height: 1.2;
+}
+.sr-topbar .sr-summary { margin: 0; }
+.sr-topbar strong { font-weight: 700; }
+.sr-tools {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: calc(5 * var(--u));
+    flex: none;
+    font-size: calc(4.5 * var(--u));
+    white-space: nowrap;
+}
+.sr-tools a { color: var(--brown-mid); text-decoration: none; }
+.sr-tools a:hover { color: var(--brown); text-decoration: underline; }
+.sr-tools .sr-page-info { opacity: .75; }
+
+/* --- 词条概要行 --- */
+.sr-item { margin-top: calc(7 * var(--u)); }
+/* 设计稿：摘要行与分组条比摘要文字再缩进一点（框内 +12 / +9 设计 px） */
+.sr-summary-row {
+    display: flex;
+    align-items: flex-start;
+    gap: calc(3 * var(--u));
+    padding-left: calc(6 * var(--u));
+}
+
+/* 32×32 大字卡：拼音（斜体小字）压在大字上方 */
+.sr-word-card {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(.5 * var(--u));
+    width: calc(32 * var(--u));
+    height: calc(32 * var(--u));
+    background: rgba(125,94,66,.27);
+    border-radius: calc(3 * var(--u));
+    overflow: hidden;
+}
+.sr-word-pinyin {
+    font-size: calc(8 * var(--u));
+    font-style: italic;
+    color: var(--brown-mid);
+    line-height: 1;
+}
+.sr-word {
+    font-size: calc(15 * var(--u));
+    color: var(--brown-mid);
+    line-height: 1;
+    text-decoration: none;
+}
+a.sr-word:hover { color: var(--brown); text-decoration: none; }
+
+/* 类型标签（单 字）+「数据有问题/我要修改」 */
+.sr-word-meta {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: calc(4 * var(--u));
+    width: calc(32 * var(--u));
+}
+.sr-type,
+.sr-fix {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(125,94,66,.27);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(7 * var(--u));
+    text-align: center;
+    text-decoration: none;
+}
+.sr-type {
+    height: calc(12 * var(--u));
+    letter-spacing: calc(2 * var(--u));
+    text-indent: calc(2 * var(--u));
+}
+.sr-fix { height: calc(16 * var(--u)); }
+.sr-fix:hover { color: var(--brown); text-decoration: none; }
+
+/* 声母 / 韵母 / 声调：设计稿字号 8、行距 12 */
+.sr-phon {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    color: var(--brown-mid);
+    font-size: calc(8 * var(--u));
+    /* 三行正好等于大字卡的 32 设计 px 高（设计稿行位 86/98/110） */
+    line-height: calc(10.7 * var(--u));
+    white-space: nowrap;
+}
+
+/* 上古音 / 中古音 / 反切上字 / 反切下字：2 列 4 片 */
+.sr-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(7 * var(--u)) calc(5 * var(--u));
+    max-width: calc(130 * var(--u));
+}
+.sr-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: calc(44 * var(--u));
+    height: calc(12 * var(--u));
+    padding: 0 calc(2 * var(--u));
+    background: rgba(125,94,66,.27);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --- 方言点分组：设计稿两列，各 162×14 --- */
+.sr-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(10 * var(--u)) calc(18 * var(--u));
+    margin-top: calc(10 * var(--u));
+    padding-left: calc(6 * var(--u));
+}
+.sr-group { min-width: 0; }
+.sr-group-head {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: calc(14 * var(--u));
+    padding: 0 calc(12 * var(--u)) 0 calc(4 * var(--u));
+    background: rgba(125,94,66,.27);
+    border: none;
+    border-radius: calc(2 * var(--u));
+    color: var(--brown-mid);
+    font-family: var(--font-body);
+    font-size: calc(5 * var(--u));
+    line-height: 1;
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.sr-group-head:hover { background: rgba(125,94,66,.4); }
+.sr-caret {
+    position: absolute;
+    top: 50%;
+    right: calc(4 * var(--u));
+    width: calc(6.93 * var(--u));
+    height: calc(3.75 * var(--u));
+    margin-top: calc(-1.88 * var(--u));
+    background: url("../img/figma/sr-caret.svg") center/contain no-repeat;
+    transition: transform .15s ease;
+}
+.sr-group-head[aria-expanded="true"] .sr-caret { transform: rotate(180deg); }
+
+.sr-group-body {
+    margin-top: calc(2 * var(--u));
+    padding: calc(1 * var(--u)) calc(3 * var(--u));
+    background: rgba(125,94,66,.27);
+    border-radius: calc(2 * var(--u));
+}
+.sr-record {
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--u));
+    padding: calc(1.4 * var(--u)) 0;
+    border-bottom: 1px solid rgba(125,94,66,.28);
+}
+.sr-record:last-child { border-bottom: none; }
+.sr-record-text {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(4 * var(--u));
+    min-width: 0;
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(7 * var(--u));
+}
+.sr-record-text .sr-ipa { font-weight: 700; }
+
+/* --- 精简播放器：设计稿 54×6 的小条（播放三角 + 进度 + 时间 + 喇叭） --- */
+.sr-player {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(2 * var(--u));
+    width: calc(50 * var(--u));
+}
+.sr-player audio { display: none; }
+.sr-play {
+    flex: none;
+    position: relative;
+    width: calc(6 * var(--u));
+    height: calc(6 * var(--u));
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+.sr-play::before {
+    content: "";
+    position: absolute;
+    inset: calc(1.5 * var(--u)) 0;
+    background: url("../img/figma/sr-play.svg") center/contain no-repeat;
+    transform: rotate(90deg);
+}
+/* 播放中：换成暂停（两条竖杠，标准播放器状态，设计稿只给了播放态） */
+.sr-player.is-playing .sr-play::before {
+    inset: calc(1 * var(--u)) calc(2 * var(--u));
+    background: var(--brown-mid);
+    transform: none;
+    box-shadow: calc(2 * var(--u)) 0 0 var(--brown-mid);
+}
+.sr-body { flex: 1 1 auto; min-width: 0; }
+.sr-time {
+    display: block;
+    color: var(--brown-mid);
+    /* 设计稿标的是 1.5 设计 px（≈6px），浏览器渲染不出来，
+       按可读下限放到 3 设计 px；播放条整体高度仍在 6 设计 px 内 */
+    font-size: calc(3 * var(--u));
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.sr-track {
+    display: block;
+    position: relative;
+    height: calc(1.6 * var(--u));
+    cursor: pointer;
+}
+.sr-track::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../img/figma/sr-progress.svg") center/100% 100% no-repeat;
+}
+.sr-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 100%;
+    background: var(--brown-mid);
+    opacity: .8;
+}
+.sr-sound {
+    flex: none;
+    width: calc(4 * var(--u));
+    height: calc(3 * var(--u));
+    background: url("../img/figma/sr-sound.png") center/contain no-repeat;
+}
+
+/* --- 空状态 / 长篇语料展开区 --- */
+.sr-empty {
+    padding: calc(20 * var(--u)) calc(6 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+    text-align: center;
+}
+.sr-empty a { color: var(--brand); }
+.sr-passage-body {
+    margin-top: calc(4 * var(--u));
+    padding: calc(3 * var(--u));
+    background: rgba(246,240,221,.7);
+    border: 1px solid var(--paper-mid);
+    border-radius: calc(2 * var(--u));
+    color: var(--ink);
+    font-size: calc(5 * var(--u));
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: calc(60 * var(--u));
+    overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+    .sr-groups { grid-template-columns: minmax(0, 1fr); }
+    .sr-chips { max-width: none; }
+    .sr-topbar { flex-wrap: wrap; }
+    .sr-tools { margin-left: 0; }
+}
+
+/* =========================================================================
+   25. 采集页（画板「采集页面」）
+   一行「标签 + 控件」的竖排表单：标签列 50 设计 px，控件列宽 93（小控件 45）。
+   设计稿各行位置（设计 px）：类型 57 / 内容 72 / 提示 86 / 方言 114 /
+   声韵调 132 / IPA 151 / 录音 168 / 批量导入 185 / 主按钮 203
+   ========================================================================= */
+.cf-form {
+    /* 最宽的一行是「声母/韵母/声调」：3 × 68 = 204 设计 px */
+    width: calc(204 * var(--u));
+    /* 设计稿标题底沿 24 → 首行 28 */
+    margin: calc(4 * var(--u)) auto 0;
+}
+.cf-row {
+    display: flex;
+    align-items: center;
+    gap: calc(4 * var(--u));
+    margin-top: calc(8 * var(--u));
+}
+.cf-row:first-child { margin-top: 0; }
+.cf-label {
+    flex: none;
+    width: calc(50 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+    line-height: 1.2;
+    /* 「国际音标（IPA可选）」在设计稿里是一行（54 设计 px 宽），
+       标签列只有 50，允许它压过 4px 的行间隙，别折行撑高整行 */
+    white-space: nowrap;
+}
+/* 提示块下面那一行：设计稿里提示底沿几乎贴着它（留 3 设计 px）。
+   这个间距挂在录入区外层（.cf-recordblock）上，避免被包一层 div 后
+   子元素的上外边距穿透合并、把整块顶上去。 */
+.cf-row--flush { margin-top: 0; }
+.cf-input {
+    width: calc(93 * var(--u));
+    height: calc(10 * var(--u));
+    padding: 0 calc(3 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(4 * var(--u));
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: calc(4 * var(--u));
+    outline: none;
+}
+.cf-input::placeholder { color: var(--brown-mid); opacity: .8; }
+.cf-input:focus { border-color: var(--brown); }
+.cf-input--sm {
+    width: calc(45 * var(--u));
+    border-radius: calc(3 * var(--u));
+}
+
+/* 小圆角按钮：搜索 / 选择文件 / 开始录音 */
+.cf-btn {
+    flex: none;
+    /* 这几个「按钮」有的是 <button>、有的是 <label>/<a>（包文件选择框），
+       <button> 靠浏览器默认样式居中，其它两个不会，所以统一在这里居中。 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(24 * var(--u));
+    height: calc(10 * var(--u));
+    padding: 0;
+    background: var(--brown);
+    border: 1px solid var(--brown);
+    border-radius: calc(4 * var(--u));
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: calc(7 * var(--u));
+    line-height: 1;
+    text-align: center;
+    cursor: pointer;
+}
+.cf-btn:hover { background: var(--primary-dark); }
+.cf-btn--file {
+    width: calc(45 * var(--u));
+    background: var(--paper-light);
+    border-color: var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+}
+.cf-btn--file:hover { background: var(--paper-mid); }
+/* 用 <a> 充当按钮时（批量导入数据 → 文件格式说明页） */
+.cf-btn--link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+/* 词条类型：三个圆形单选 */
+.cf-radios { display: flex; align-items: center; gap: calc(9 * var(--u)); }
+
+/* 声母 / 韵母 / 声调：三等分，每个「小标签 + 输入框」占 68 设计 px */
+.cf-sandhi {
+    display: grid;
+    grid-template-columns: repeat(3, calc(68 * var(--u)));
+    gap: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.cf-sub { display: flex; align-items: center; gap: calc(1 * var(--u)); min-width: 0; }
+.cf-sub .cf-sublabel {
+    flex: none;
+    width: calc(16 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+}
+.cf-sub .cf-input { flex: 1 1 auto; width: auto; min-width: 0; }
+
+/* 提示文字块（设计稿 113×28，字号 4、行距 8） */
+.cf-note {
+    width: calc(146 * var(--u));
+    margin-top: calc(4 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+}
+.cf-note p { margin: 0; }
+/* 批量导入数据：按钮 + 说明 + 格式说明链接 */
+.cf-import { display: flex; align-items: center; gap: calc(4 * var(--u)); flex-wrap: wrap; }
+.cf-import-hint { color: var(--brown-mid); font-size: calc(3 * var(--u)); line-height: 1.5; }
+.cf-import-link {
+    color: var(--brand);
+    font-size: calc(3 * var(--u));
+    text-decoration: underline;
+}
+
+/* 主按钮：设计稿 95×14、居中 */
+.cf-submit-row { display: flex; justify-content: center; margin-top: calc(8 * var(--u)); }
+.cf-submit {
+    width: calc(95 * var(--u));
+    height: calc(14 * var(--u));
+    background: var(--brown);
+    border: 1px solid var(--brown);
+    border-radius: calc(4 * var(--u));
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: calc(7 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+.cf-submit:hover { background: var(--primary-dark); }
+
+/* 搜索结果区（搜索后动态插入：词条信息 + 已有记录 + 修改入口） */
+.cf-result { margin-top: calc(8 * var(--u)); }
+.cf-result:empty { margin-top: 0; }
+
+/* 录入区（方言区 + 声韵调 + IPA + 录音）：词条没定位到之前整体灰显锁住 */
+.cf-recordblock {
+    margin-top: calc(3 * var(--u));
+    transition: opacity .18s ease;
+}
+.cf-recordblock.is-off { opacity: .45; }
+.cf-recordblock.is-off .cf-input,
+.cf-recordblock.is-off .cf-btn { cursor: not-allowed; }
+.cf-input:disabled {
+    background: rgba(246,240,221,.5);
+    color: var(--brown-mid);
+}
+
+/* 保存结果的一句话反馈（替代 alert 弹窗） */
+.cf-msg { font-size: calc(4 * var(--u)); }
+.cf-msg.is-ok { color: var(--success); }
+.cf-msg.is-bad { color: var(--seal); }
+.cf-entry {
+    padding: calc(3 * var(--u));
+    background: rgba(246,240,221,.6);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+}
+.cf-entry + .cf-entry { margin-top: calc(4 * var(--u)); }
+.cf-entry h3 { margin: 0 0 calc(2 * var(--u)); font-size: calc(5 * var(--u)); font-weight: 700; }
+.cf-entry a { color: var(--brand); }
+.cf-entry ul { margin: calc(2 * var(--u)) 0 0; padding-left: calc(5 * var(--u)); }
+.cf-record-actions { margin-top: calc(3 * var(--u)); display: flex; align-items: center; gap: calc(4 * var(--u)); }
+
+/* 录音计时 */
+.cf-timer {
+    display: none;
+    color: var(--seal);
+    font-size: calc(4 * var(--u));
+    line-height: 1;      /* 不撑高「录音或上传音频」这一行（设计稿行高 10） */
+}
+.cf-timer.is-on { display: inline; }
+
+@media (max-width: 900px) {
+    .cf-form { width: 100%; max-width: calc(280 * var(--u)); }
+    .cf-row { flex-wrap: wrap; }
+    .cf-sandhi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* =========================================================================
+   26. 文件格式说明 / 批量导入页（画板「文件格式说明」）
+   设计稿这块内容比纸面还高（表格 121 + 示例表 21 + 两段提示），
+   所以在 100vh/253 的换算下会顶出屏幕。这里把整页做成纵向 flex，
+   列说明表用 flex 吃掉剩余高度（上限就是设计稿的 121 设计 px），
+   高屏时与设计稿一致，矮屏时表格自己滚动，整页始终一屏放得下。
+   ========================================================================= */
+.search-page.if-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.if-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: calc(328 * var(--u));
+    margin: calc(2 * var(--u)) auto 0;
+}
+.if-toprow {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--u));
+}
+.if-note {
+    margin: 0;
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+}
+.if-upload {
+    margin-left: auto;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--u));
+}
+.if-uploadhint { color: var(--brown-mid); font-size: calc(3 * var(--u)); }
+
+/* 列说明表：设计稿 328×121，表头 9 设计 px，每行 7.5 设计 px */
+.if-tablewrap {
+    flex: 1 1 auto;
+    min-height: calc(30 * var(--u));
+    /* 设计稿表格高 121 设计 px，但那套内容排下来会顶出 253 的高度预算，
+       这里收到 105：仍能放下 12 行左右（真实 18 行由表内滚动承载），
+       且整页在「高度受限」的窗口下不出滚动条。 */
+    max-height: calc(105 * var(--u));
+    margin-top: calc(2 * var(--u));
+    background: var(--paper-light);
+    overflow-y: auto;
+}
+.if-tablewrap::-webkit-scrollbar { width: calc(2.5 * var(--u)); }
+.if-tablewrap::-webkit-scrollbar-thumb {
+    background: var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+}
+.if-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: calc(4 * var(--u));
+    line-height: 1.3;
+}
+.if-table th,
+.if-table td {
+    height: calc(7.5 * var(--u));
+    padding: 0 calc(2 * var(--u));
+    border: 1px solid rgba(125,94,66,.45);
+    text-align: left;
+    vertical-align: middle;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.if-table thead th {
+    position: sticky;
+    top: 0;
+    height: calc(9 * var(--u));
+    background: var(--brown-mid);
+    color: #fff;
+    font-weight: 400;
+    z-index: 1;
+}
+.if-table td { color: var(--brown); }
+
+/* 示例数据表：设计稿 328×21，表头 10 + 数据行 11 */
+.if-sub {
+    flex: none;
+    margin: calc(4 * var(--u)) 0 0;
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+}
+.if-samplewrap {
+    flex: none;
+    margin-top: calc(1 * var(--u));
+    background: var(--paper-light);
+    overflow-x: auto;
+}
+.if-table--sample { font-size: calc(3.2 * var(--u)); }
+.if-table--sample th,
+.if-table--sample td { height: calc(10 * var(--u)); padding: 0 calc(1 * var(--u)); }
+.if-table--sample td { height: calc(11 * var(--u)); color: var(--brown); }
+.if-note--bottom { flex: none; margin-top: calc(3 * var(--u)); }
+
+@media (max-width: 900px) {
+    .search-page.if-page { height: auto; }
+    .if-wrap { width: 100%; }
+    .if-tablewrap { max-height: calc(200 * var(--u)); }
+}
+
+/* =========================================================================
+   27. 个人中心（画板「个人中心」）
+   三张卡片：第一行「基本信息 247 + 我的贡献 90」（间距 5），
+             第二行「详细信息 342」（高 88），整块 342 设计 px 居中。
+   字段值统一做成绿色小胶囊（设计稿：bg #496a5f 85%、圆角 2、白字）。
+   设计稿坐标（卡片内）：标题 y11 / 字段行 y25,38,50 / 保存修改 (200,53)。
+   ========================================================================= */
+.pf-page {
+    padding: calc(14 * var(--u)) 0 0;
+    /* 内容到回纹带：设计稿里详细卡片底沿＝回纹带顶沿 */
+    margin-bottom: calc(-17 * var(--u));
+}
+.pf-grid {
+    width: calc(342 * var(--u));
+    margin: calc(2 * var(--u)) auto 0;
+}
+.pf-row1 {
+    display: grid;
+    grid-template-columns: calc(247 * var(--u)) calc(90 * var(--u));
+    gap: calc(5 * var(--u));
+}
+.pf-card {
+    position: relative;
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: 0;
+}
+.pf-card--basic,
+.pf-card--contrib { height: calc(75 * var(--u)); }
+.pf-card--detail {
+    height: calc(88 * var(--u));
+    margin-top: calc(5 * var(--u));
+}
+.pf-card-title {
+    position: absolute;
+    top: calc(11 * var(--u));
+    left: calc(14 * var(--u));
+    margin: 0;
+    color: var(--brown);
+    font-size: calc(6 * var(--u));
+    font-weight: 400;
+    line-height: 1;
+}
+.pf-card--detail .pf-card-title { top: calc(5 * var(--u)); }
+.pf-card-title--mid { left: calc(112 * var(--u)); }
+.pf-card-title--center { left: calc(33 * var(--u)); }
+
+/* 字段行：标签 + 绿色胶囊 */
+.pf-fields {
+    position: absolute;
+    left: calc(21 * var(--u));
+    top: calc(25 * var(--u));
+    display: grid;
+    grid-template-columns: calc(25 * var(--u)) calc(50 * var(--u));
+    align-items: center;
+    row-gap: calc(5 * var(--u));
+}
+.pf-fields--right { left: calc(117 * var(--u)); }
+.pf-fields--right .pf-label { line-height: 1; }
+.pf-label {
+    color: var(--brown);
+    font-size: calc(5 * var(--u));
+    line-height: 1;
+    white-space: nowrap;
+}
+.pf-chip {
+    height: calc(8 * var(--u));
+    min-width: 0;
+    /* 内边距留小一点：select 自带的展开箭头也要占位，
+       否则「1995年」这种 5 个字的选项会被裁掉（设计稿胶囊仅 23 设计 px 宽） */
+    padding: 0 calc(1 * var(--u));
+    background: rgba(73,106,95,.85);
+    border: none;
+    border-radius: calc(2 * var(--u));
+    color: var(--paper-light);
+    font-family: var(--font-body);
+    font-size: calc(5 * var(--u));
+    line-height: 1;
+    outline: none;
+}
+.pf-chip::placeholder { color: rgba(246,240,221,.7); }
+.pf-chip:disabled { color: var(--paper-light); opacity: .75; }
+.pf-chip option { color: var(--ink); background: #fff; }
+
+/* 保存修改：米色描边小按钮（设计稿 36×13） */
+.pf-btn {
+    position: absolute;
+    right: calc(11 * var(--u));
+    bottom: calc(9 * var(--u));
+    width: calc(36 * var(--u));
+    height: calc(13 * var(--u));
+    padding: 0;
+    background: var(--paper);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown);
+    font-family: var(--font-body);
+    font-size: calc(5 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+.pf-btn:hover { background: #fff; }
+.pf-card--detail .pf-btn { top: calc(6 * var(--u)); bottom: auto; right: calc(9 * var(--u)); }
+
+/* 修改密码区的提示 */
+.pf-hint {
+    position: absolute;
+    left: calc(140 * var(--u));
+    top: calc(12 * var(--u));
+    margin: 0;
+    color: var(--brown-mid);
+    font-size: calc(3 * var(--u));
+    line-height: 1;
+}
+
+/* 我的贡献：3 个绿色统计块 + 积分规则 */
+.pf-stats {
+    position: absolute;
+    left: calc(9 * var(--u));
+    top: calc(22 * var(--u));
+    display: flex;
+    gap: calc(6 * var(--u));
+}
+.pf-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: calc(20 * var(--u));
+    height: calc(24 * var(--u));
+    padding: calc(4 * var(--u)) calc(1 * var(--u)) calc(3 * var(--u));
+    background: rgba(73,106,95,.85);
+    border-radius: calc(1 * var(--u));
+    color: var(--paper-light);
+}
+.pf-stat-value { font-size: calc(5 * var(--u)); line-height: 1; }
+.pf-stat-label {
+    font-size: calc(3 * var(--u));
+    line-height: 1.2;
+    text-align: center;
+}
+.pf-points {
+    position: absolute;
+    left: calc(9 * var(--u));
+    top: calc(51 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(3 * var(--u));
+    line-height: calc(4 * var(--u));
+}
+.pf-points p { margin: 0; }
+.pf-points ul { margin: 0; padding-left: calc(4.5 * var(--u)); }
+.pf-points li { margin: 0; }
+
+/* 详细信息：6 行，行高 12 设计 px */
+.pf-detail {
+    position: absolute;
+    left: calc(15 * var(--u));
+    top: calc(15 * var(--u));
+    right: calc(15 * var(--u));
+}
+.pf-drow {
+    display: flex;
+    align-items: center;
+    height: calc(12 * var(--u));
+}
+.pf-drow .pf-label { flex: none; width: calc(25 * var(--u)); }
+.pf-drow--wide .pf-label { width: calc(70 * var(--u)); }
+/* 「受教育程度」放在职业行右侧空位、「幼年和谁长大」跟在幼年语言环境之后，
+   两个标签要比默认的 25 设计 px 宽一点才放得下 */
+.pf-drow .pf-label--gap { width: calc(32 * var(--u)); }
+.pf-drow .pf-label--mid { width: calc(31 * var(--u)); }
+.pf-chip--xs { flex: none; width: calc(23 * var(--u)); margin-right: calc(5 * var(--u)); }
+.pf-chip--md { flex: none; width: calc(57 * var(--u)); margin-right: calc(5 * var(--u)); }
+.pf-chip--lg { flex: none; width: calc(74 * var(--u)); margin-right: calc(5 * var(--u)); }
+.pf-del {
+    flex: none;
+    width: calc(26 * var(--u));
+    height: calc(8 * var(--u));
+    padding: 0;
+    background: var(--paper);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown);
+    font-family: var(--font-body);
+    font-size: calc(5 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+.pf-del:hover { background: #fff; }
+
+/* 多条目列表（居住超三年 / 能说的方言） */
+.pf-drow--multi { align-items: flex-start; height: auto; min-height: calc(12 * var(--u)); }
+.pf-list { display: flex; flex-direction: column; gap: calc(4 * var(--u)); flex: 1 1 auto; min-width: 0; }
+.pf-entry { display: flex; align-items: center; height: calc(12 * var(--u)); }
+
+@media (max-width: 900px) {
+    .pf-grid { width: 100%; }
+    .pf-row1 { grid-template-columns: minmax(0, 1fr); }
+    .pf-card--basic,
+    .pf-card--contrib { height: auto; min-height: calc(75 * var(--u)); }
+    .pf-card--detail { height: auto; padding-bottom: calc(6 * var(--u)); }
+    .pf-fields,
+    .pf-stats,
+    .pf-points,
+    .pf-detail,
+    .pf-hint { position: static; }
+    .pf-fields { grid-template-columns: calc(40 * var(--u)) 1fr; padding: calc(2 * var(--u)); }
+    .pf-detail { padding: 0 calc(2 * var(--u)); }
+    .pf-drow { height: auto; min-height: calc(12 * var(--u)); flex-wrap: wrap; }
+}
+
+/* =========================================================================
+   29. 审核后台（画板「审核后台」）
+   左右两栏各 186×155：标题 → 状态筛选（待审核/已通过/已拒绝）→ 分隔线
+   → 可滚动的申请卡片列表。整块 381 设计 px 居中。
+   卡片内：大字 + 状态/类别小标 + 目标词条行 + 拼音/声韵调/中古音/反切小片
+           + 右侧操作按钮（待审核→通过/拒绝，已通过→重审拒绝，已拒绝→重审通过）
+   注：设计稿把卡片内文字标到 2 设计 px（≈8px），浏览器渲染不出来，
+       这里统一抬到 2.5~3 设计 px，并让字段片按内容自适应换行。
+   ========================================================================= */
+.rv-page {
+    padding: calc(11 * var(--u)) 0 0;
+    margin-bottom: calc(-14 * var(--u));
+}
+.rv-note {
+    margin: calc(3 * var(--u)) 0 0 calc(2 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+}
+.rv-grid {
+    display: grid;
+    grid-template-columns: calc(186 * var(--u)) calc(186 * var(--u));
+    gap: calc(9 * var(--u));
+    width: max-content;
+    margin: calc(5 * var(--u)) auto 0;
+}
+.rv-card {
+    height: calc(155 * var(--u));
+    padding: calc(6 * var(--u)) calc(10 * var(--u)) calc(5 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: 0;
+}
+.rv-title {
+    margin: 0;
+    color: var(--brown);
+    font-size: calc(6 * var(--u));
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
+}
+.rv-filters {
+    display: flex;
+    justify-content: center;
+    gap: calc(9 * var(--u));
+    margin-top: calc(7 * var(--u));
+}
+.rv-filter {
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+    text-decoration: none;
+}
+.rv-filter:hover { text-decoration: none; color: var(--brown); }
+.rv-filter .s-dot { background: var(--paper-light); border-color: var(--brown-mid); }
+.rv-filter.is-on .s-dot {
+    background: var(--brand);
+    border-color: var(--brand);
+    box-shadow: inset 0 0 0 calc(1.2 * var(--u)) var(--paper-light);
+}
+.rv-divider {
+    height: 1px;
+    margin-top: calc(5 * var(--u));
+    background: rgba(125,94,66,.5);
+}
+.rv-list {
+    height: calc(116 * var(--u));
+    margin-top: calc(2 * var(--u));
+    overflow-y: auto;
+    padding-right: calc(1 * var(--u));
+}
+.rv-list::-webkit-scrollbar { width: calc(2 * var(--u)); }
+.rv-list::-webkit-scrollbar-thumb {
+    background: rgba(125,94,66,.55);
+    border-radius: calc(1 * var(--u));
+}
+
+/* 申请卡片 */
+.rv-item {
+    display: flex;
+    gap: calc(3 * var(--u));
+    padding: calc(3 * var(--u));
+    background: rgba(125,94,66,.30);
+    border-radius: calc(2 * var(--u));
+}
+.rv-item + .rv-item { margin-top: calc(4 * var(--u)); }
+.rv-char {
+    flex: none;
+    width: calc(16 * var(--u));
+    color: var(--brown);
+    font-size: calc(8 * var(--u));
+    line-height: 1.15;
+    text-align: center;
+}
+.rv-main { flex: 1 1 auto; min-width: 0; }
+.rv-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(1.5 * var(--u));
+}
+.rv-tag {
+    flex: none;
+    padding: calc(.4 * var(--u)) calc(1 * var(--u));
+    background: var(--brand);
+    border-radius: calc(1 * var(--u));
+    color: var(--paper-light);
+    font-size: calc(2.5 * var(--u));
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.rv-tag.is-pending { background: #db8a54; }
+.rv-tag.is-rejected { background: #c5666b; }
+.rv-target { color: var(--brown); font-size: calc(3 * var(--u)); line-height: 1.35; }
+.rv-target a { color: var(--brand); }
+.rv-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(1.5 * var(--u));
+    margin-top: calc(1.5 * var(--u));
+}
+.rv-field {
+    padding: calc(.5 * var(--u)) calc(1.5 * var(--u));
+    background: var(--paper-light);
+    border-radius: calc(1 * var(--u));
+    color: var(--brown);
+    font-size: calc(3 * var(--u));
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.rv-actions {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(2 * var(--u));
+    width: calc(18 * var(--u));
+}
+.rv-btn {
+    width: 100%;
+    min-height: calc(8 * var(--u));
+    padding: calc(.4 * var(--u));
+    border: 1px solid transparent;
+    border-radius: calc(2 * var(--u));
+    color: var(--paper-light);
+    font-family: var(--font-body);
+    font-size: calc(2.6 * var(--u));
+    line-height: 1.25;
+    cursor: pointer;
+}
+.rv-btn.is-ok { background: var(--brand); }
+.rv-btn.is-no { background: #c5666b; }
+.rv-btn.is-re {
+    min-height: calc(16 * var(--u));
+    background: var(--paper-light);
+    border-color: var(--brown-mid);
+    color: var(--brown);
+    font-size: calc(2.8 * var(--u));
+}
+.rv-btn:hover { filter: brightness(1.08); }
+.rv-empty {
+    padding: calc(6 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    text-align: center;
+}
+
+@media (max-width: 900px) {
+    .rv-grid { grid-template-columns: minmax(0, 1fr); width: 100%; }
+    .rv-card { height: auto; min-height: calc(155 * var(--u)); }
+    .rv-list { height: auto; max-height: calc(300 * var(--u)); }
+}
+
+/* =========================================================================
+   30. 数据修正（画板「数据修正」）
+   词条类型单选 → 搜索行（输入框 160×20 + 棕色搜索键）→ 随机词条 5×2 卡片
+   卡片 41×30，横向间距 6、纵向 8；整块内容围绕 397.6 宽的纸面居中。
+   ========================================================================= */
+.cr-page {
+    padding: calc(13 * var(--u)) 0 0;
+    margin-bottom: calc(-14 * var(--u));
+}
+.cr-note {
+    margin: calc(1 * var(--u)) 0 0 calc(2 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(4 * var(--u));
+    line-height: calc(8 * var(--u));
+}
+.cr-form { width: calc(229 * var(--u)); margin: calc(6 * var(--u)) auto 0; padding-left: calc(5 * var(--u)); }
+.cr-typerow { display: flex; align-items: center; gap: calc(4 * var(--u)); }
+.cr-typerow .cr-label { flex: none; width: calc(36 * var(--u)); }
+.cr-label { color: var(--brown-mid); font-size: calc(6 * var(--u)); line-height: 1.2; }
+.cr-radios { display: flex; align-items: center; gap: calc(7 * var(--u)); flex-wrap: wrap; }
+.cr-searchrow {
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--u));
+    margin-top: calc(5 * var(--u));
+}
+/* 搜索输入框：沿用搜索页那套「米色圆角 + 放大镜」 */
+.cr-page .s-field { width: calc(160 * var(--u)); }
+.cr-sub { margin: calc(11 * var(--u)) 0 0; color: var(--brown-mid); font-size: calc(6 * var(--u)); line-height: 1.2; }
+.cr-grid {
+    display: grid;
+    grid-template-columns: repeat(5, calc(41 * var(--u)));
+    gap: calc(8 * var(--u)) calc(6 * var(--u));
+    margin: calc(17 * var(--u)) 0 0 calc(-5 * var(--u));
+}
+.cr-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(1 * var(--u));
+    width: calc(41 * var(--u));
+    height: calc(30 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown-mid);
+    text-decoration: none;
+}
+a.cr-card:hover { background: var(--paper-mid); text-decoration: none; }
+.cr-card .cr-word { font-size: calc(6 * var(--u)); line-height: 1.1; }
+.cr-card .cr-cat { font-size: calc(4 * var(--u)); line-height: 1.1; opacity: .9; }
+.cr-empty {
+    grid-column: 1 / -1;
+    color: var(--brown-mid);
+    font-size: calc(5 * var(--u));
+    text-align: center;
+}
+
+/* =========================================================================
+   31. 数据修正——搜索结果 / 编辑词条（画板「数据修正——搜索结果」）
+   两张卡片：编辑词条 320×82、方言记录 321×70（记录区自己滚动）。
+   ========================================================================= */
+.er-page {
+    padding: calc(13 * var(--u)) 0 0;
+    margin-bottom: calc(-14 * var(--u));
+}
+.er-wrap { width: calc(321 * var(--u)); margin: calc(1 * var(--u)) auto 0; }
+.er-card {
+    padding: calc(5 * var(--u)) calc(7 * var(--u));
+    background: var(--paper-light);
+    border: none;
+    border-radius: 0;
+}
+.er-card--edit { height: calc(82 * var(--u)); }
+.er-card--rec { height: calc(70 * var(--u)); margin-top: calc(4 * var(--u)); }
+.er-title { margin: 0; color: var(--brown-mid); font-size: calc(6 * var(--u)); font-weight: 400; line-height: 1.2; }
+
+/* 编辑词条：4 列网格。设计稿实测列起点（卡片内 x）：7 / 95 / 151 / 209，
+   第一行占 1·2·3 列（词条内容·类型·拼音），
+   第二行占 2·3·4 列（声母·韵母·声调）—— 所以「声母」正好落在「类型」正下方。 */
+.er-rows {
+    display: grid;
+    grid-template-columns: calc(88 * var(--u)) calc(56 * var(--u)) calc(58 * var(--u)) auto;
+    align-items: center;
+    row-gap: calc(1.5 * var(--u));
+    margin-top: calc(2 * var(--u));
+}
+.er-r3, .er-r4 { grid-column: 1 / -1; }
+.er-field { display: flex; align-items: center; gap: calc(1 * var(--u)); }
+.er-label { flex: none; color: var(--brown-mid); font-size: calc(6 * var(--u)); line-height: 1.1; white-space: nowrap; }
+
+/* 第三行：中古音音韵地位（摄/等/呼/调/韵/纽），标签占 66 设计 px 与设计稿对齐 */
+.er-r3 { display: flex; align-items: center; }
+.er-r3 > .er-label { width: calc(66 * var(--u)); }
+.er-r3 .er-field { gap: calc(3 * var(--u)); margin-right: calc(8 * var(--u)); }
+.er-r3 .er-label { font-size: calc(6 * var(--u)); }
+
+/* 第四行：反切上字 / 反切下字 */
+.er-r4 { display: flex; align-items: center; }
+.er-r4 .er-field { gap: calc(9 * var(--u)); margin-right: calc(11 * var(--u)); }
+.er-input {
+    height: calc(12 * var(--u));
+    padding: 0 calc(1.5 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: calc(5 * var(--u));
+    outline: none;
+}
+.er-input:disabled { color: var(--brown-mid); background: rgba(246,240,221,.6); }
+.er-input--w { width: calc(42 * var(--u)); }
+.er-input--m { width: calc(22 * var(--u)); }
+.er-input--s { width: calc(14 * var(--u)); }
+.er-input:focus { border-color: var(--brown); }
+
+/* 方言记录：列表可滚动，每条记录一行块 */
+.er-reclist {
+    height: calc(54 * var(--u));
+    margin-top: calc(2 * var(--u));
+    overflow-y: auto;
+    padding-right: calc(1 * var(--u));
+}
+.er-reclist::-webkit-scrollbar { width: calc(2 * var(--u)); }
+.er-reclist::-webkit-scrollbar-thumb { background: rgba(125,94,66,.55); border-radius: calc(1 * var(--u)); }
+.er-rec + .er-rec { margin-top: calc(4 * var(--u)); padding-top: calc(3 * var(--u)); border-top: 1px dashed rgba(125,94,66,.4); }
+/* 设计稿每条记录的排布（卡片内 x）：记录1 在 7，字段标签在 28，输入框在 72。
+   所以「记录1」和「方言区/方言点」同一行，后两行的标签缩进对齐。 */
+.er-recline { display: flex; align-items: center; min-height: calc(15 * var(--u)); }
+.er-rectitle {
+    flex: none;
+    width: calc(21 * var(--u));
+    color: var(--brown-mid);
+    font-size: calc(6 * var(--u));
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.er-recline .er-label { flex: none; width: calc(44 * var(--u)); }
+.er-input--rec { width: calc(75 * var(--u)); }
+.er-input--tiny { width: calc(18 * var(--u)); }
+.er-filebtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(22 * var(--u));
+    height: calc(8 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+    color: var(--brown);
+    font-size: calc(4 * var(--u));
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+}
+.er-del {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: calc(34 * var(--u));
+    height: calc(8 * var(--u));
+    margin: calc(1.5 * var(--u)) 0 0 calc(21 * var(--u));
+    padding: 0 calc(2 * var(--u));
+    background: rgba(197,102,107,.85);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+    color: var(--paper-light);
+    font-family: var(--font-body);
+    font-size: calc(4 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+.er-save {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: calc(56 * var(--u));
+    height: calc(12 * var(--u));
+    margin-top: calc(3 * var(--u));
+    background: var(--brown);
+    border: 1px solid var(--brown);
+    border-radius: calc(3 * var(--u));
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: calc(5 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+.er-save:hover { background: var(--primary-dark); }
+
+@media (max-width: 900px) {
+    .cr-form, .er-wrap { width: 100%; max-width: calc(320 * var(--u)); }
+    .cr-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
+    .er-card--edit, .er-card--rec { height: auto; }
+    .er-reclist { height: auto; max-height: calc(200 * var(--u)); }
+}
+
+/* =========================================================================
+   32. 注册 / 登录（画板「注册页面」「登录页面」）
+   居中一张 183×182 的卡（卡片内 x=27 起）：
+     页签「注册 / 登录」（选中＝米白 #f6f0dd，未选＝纸色 #eeddc9）+ 右侧小提示
+     → 标题 → 字段行（标签 x33、输入框 x59 宽 89 高 9）
+     → 底部按钮（注册页：重置 + 提交注册；登录页：登录）
+   登录页有「密码登录 / 验证码登录」两态，由链接切换。
+   ========================================================================= */
+.au-page { padding: calc(10 * var(--u)) 0 0; margin-bottom: calc(-14 * var(--u)); }
+.au-card {
+    position: relative;
+    width: calc(183 * var(--u));
+    height: calc(182 * var(--u));
+    margin: 0 auto;
+    padding: calc(9 * var(--u)) calc(27 * var(--u)) 0;
+    background: #f3e3d4;
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(12 * var(--u));
+}
+/* 页签 */
+.au-tabs { display: flex; align-items: center; gap: 0; height: calc(19 * var(--u)); }
+.au-tab {
+    display: inline-flex;
+    flex: none;
+    position: relative;
+    z-index: 1;
+    align-items: center;
+    justify-content: center;
+    width: calc(32 * var(--u));
+    height: calc(19 * var(--u));
+    background: #eeddc9;
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown);
+    font-size: calc(7 * var(--u));
+    line-height: 1;
+    text-decoration: none;
+}
+.au-tab--wide { width: calc(34 * var(--u)); }
+.au-tab.is-on { background: var(--paper-light); }
+/* 当前页签压在上面：它自己的四条边框完整显示，另一签被它盖住一截
+   （注册页＝注册完整、登录页＝登录完整） */
+.au-tab.is-on { z-index: 2; }
+.au-tab:hover { text-decoration: none; }
+/* 两个页签故意压住 5 设计 px（注册 140..172、登录 167..201）：
+   后面的「登录」盖住「注册」的右边框，两签之间只剩一条线（分段控件的做法）。 */
+.au-tab + .au-tab { margin-left: calc(-5 * var(--u)); }
+.au-tabs .au-hint {
+    flex: none;
+    margin-left: calc(38 * var(--u));
+    color: var(--brown);
+    font-size: calc(4 * var(--u));
+    line-height: 1.2;
+}
+/* 卡内分隔线（标题上方那条） */
+/* 通线贴着页签底边走：页签坐在线上，底边框与线接成一条。
+   （之前用 -3u 让线从页签下沿穿过去，视觉上像被划了一刀） */
+.au-sep {
+    height: 1px;
+    /* 上移 1px，正好压在页签自己的下边框上，两者重叠成同一条线；
+       否则页签底下是「边框 + 线」两道叠成 2px，右边却只有 1px，接缝错开。 */
+    margin-top: -1px;
+    /* 左端缩进一个圆角半径：页签底角是 3 设计 px 圆角、这里是直边，
+       不收进来就会在圆角外面戳出一小截 */
+    margin-left: calc(3 * var(--u));
+    background: var(--brown-mid);
+}
+.au-title {
+    margin: calc(4 * var(--u)) 0 0;
+    color: var(--brown);
+    font-size: calc(8 * var(--u));
+    font-weight: 400;
+    line-height: 1.2;
+    text-align: center;
+}
+/* 字段行：标签 26 设计 px + 输入框 89×9 */
+.au-row { display: flex; align-items: center; gap: calc(1 * var(--u)); height: calc(16.8 * var(--u)); }
+.au-rows { margin-top: calc(3.4 * var(--u)); }
+.au-label {
+    flex: none;
+    /* 标签盒向左加宽到 44 设计 px（左右各 4 内边距 + 文字 36，正好放得下
+       「再次输入密码」，居中后右边还能留出缝隙），
+       再用负左边距把多出来的部分吃掉，输入框仍落在设计稿的 x59:
+         -13 + 44 + 1(行内间隙) = 32 → 27 + 32 = 59 */
+    width: calc(44 * var(--u));
+    margin-left: calc(-13 * var(--u));
+    /* 内部左右各留 4 设计 px 呼吸位，文字在盒内居中 */
+    padding: 0 calc(4 * var(--u));
+    box-sizing: border-box;
+    color: var(--brown);
+    font-size: calc(6 * var(--u));
+    line-height: 1.2;
+    /* 设计稿用的是书法字体，6 个字在 26 设计 px 的列里放得下；本站宋体要 36。
+       所以盒子向左加宽（见上面的 width / margin-left），文字在盒内居中。 */
+    text-align: center;
+    white-space: nowrap;
+}
+.au-input {
+    height: calc(9 * var(--u));
+    min-width: 0;
+    padding: 0 calc(2 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: calc(4 * var(--u));
+    outline: none;
+}
+.au-input--full { flex: none; width: calc(89 * var(--u)); }
+.au-input--code { width: calc(47 * var(--u)); flex: none; }
+.au-input:focus { border-color: var(--brown); }
+.au-codebtn {
+    flex: none;
+    width: calc(38 * var(--u));
+    height: calc(9 * var(--u));
+    padding: 0;
+    background: rgba(213,162,128,.8);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(2 * var(--u));
+    color: var(--brown);
+    font-family: var(--font-body);
+    font-size: calc(4 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+/* 登录页的模式切换链接 */
+.au-switch {
+    display: block;
+    margin: calc(3 * var(--u)) auto 0;
+    color: var(--brown);
+    font-size: calc(4 * var(--u));
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+}
+.au-switch:hover { text-decoration: underline; }
+/* 底部按钮 */
+.au-actions {
+    display: flex;
+    justify-content: flex-start;
+    gap: calc(27 * var(--u));
+    margin-top: calc(4 * var(--u));
+    padding-left: calc(13 * var(--u));
+}
+.au-btn {
+    height: calc(13 * var(--u));
+    padding: 0 calc(3 * var(--u));
+    background: var(--paper-light);
+    border: 1px solid var(--brown-mid);
+    border-radius: calc(3 * var(--u));
+    color: var(--brown);
+    font-family: var(--font-body);
+    font-size: calc(7 * var(--u));
+    line-height: 1;
+    cursor: pointer;
+}
+.au-btn--ok { width: calc(48 * var(--u)); }
+.au-btn--reset { width: calc(34 * var(--u)); }
+.au-btn--login { width: calc(34 * var(--u)); margin: 0 0 0 calc(50 * var(--u)); }
+.au-btn:hover { background: #fff; }
+/* 登录页的两态：默认显示密码态 */
+.au-sms { display: none; }
+.au-card.is-sms .au-pwd { display: none; }
+.au-card.is-sms .au-sms { display: block; }
+
+/* 登录页两态的行位按设计稿钉死：
+   密码态 账号 y68 / 密码 y87 / 切换链接 y108 / 登录按钮 y140
+   验证码态 手机号 y73 / 验证码 y97 / 切换链接 y116 / 登录按钮 y140 */
+.au-rows--pwd { margin-top: calc(25.4 * var(--u)); }
+.au-rows--pwd .au-row { height: calc(19 * var(--u)); }
+.au-rows--sms { margin-top: calc(30.4 * var(--u)); }
+.au-rows--sms .au-row { height: calc(19 * var(--u)); }
+.au-rows--sms .au-row + .au-row { margin-top: calc(5 * var(--u)); }
+.au-switch--pwd { margin-top: calc(2 * var(--u)); }
+.au-switch--sms { margin-top: 0; }
+.au-actions--pwd { margin-top: calc(27.2 * var(--u)); }
+.au-actions--sms { margin-top: calc(19.2 * var(--u)); }
+.au-actions--pwd, .au-actions--sms { padding-left: 0; }
+
+@media (max-width: 900px) {
+    .au-card { width: 100%; max-width: calc(183 * var(--u)); height: auto; padding-bottom: calc(9 * var(--u)); }
+    .au-row { height: auto; min-height: calc(17 * var(--u)); flex-wrap: wrap; }
+}
+
+/* =========================================================================
+   33. 框线加粗（2026-10-16）
+   设计稿里除「画板最外圈＝显示器边框」之外，所有卡片 / 输入框 / 按钮 / 表格 /
+   分隔线的描边都是 0.5 设计 px —— 按当前 --u 换算约 2px；
+   之前我一律写成 1px，屏幕上看着偏细。先用 .5 设计 px 还是偏细，
+   2026-10-16 再提到 1 设计 px（1920 宽下约 4px），粗线才立得住。
+   （填充型按钮 border:none 的不在此列，它们本来就没有描边）
+   ========================================================================= */
+.stat-card, .entry-card, .paper-card, .card,
+.header-search, .header-btn,
+.search-tab, .s-field, .s-regionbox, .s-chip, .s-input--plain,
+.sr-frame, .sr-chip, .sr-group-head, .sr-group-body,
+.cf-input, .cf-btn, .cf-submit, .cf-entry,
+.if-table th, .if-table td, .if-tablewrap,
+.pf-card, .pf-btn, .pf-del,
+.rv-card, .rv-btn,
+.cr-card, .cr-note, .er-input, .er-filebtn, .er-del, .er-save,
+.au-card, .au-tab, .au-input, .au-codebtn, .au-btn,
+.search-panel, .form-input, .btn,
+.data-table th, .data-table td, .empty-state, .pagination,
+.region-chip, .yunmu-chip, .mini-region, .result-card {
+    border-width: calc(1 * var(--u));
+}
+
+/* =========================================================================
+   34. 图层化：内容必须实心遮挡背景（而不是半透明透出水墨）
+   原先卡片/入口卡用的是 rgba(...,.55~.72) 半透明底，水墨会从卡片里透出来，
+   看上去是「透明叠加」不是「图层」。这里统一改成不透明的米白/浅褐，
+   底图在水墨层，内容层实心压在上面。
+   ========================================================================= */
+.paper-card, .card,
+.stat-card, .entry-card,
+.cf-entry,
+.result-card, .search-panel, .profile-card, .action-card,
+.empty-state, .mini-region, .mini-region-body, .pagination,
+.s-field, .s-regionbox, .s-input--plain, .s-frame,
+.sr-frame, .sr-group-body, .if-tablewrap,
+.pf-card, .rv-card, .au-card, .cr-card, .er-card,
+.yunmu-nav, .homophone-body, .passage-body {
+    background-color: var(--paper-light);
+}
+/* 浅褐底的小块（分组条、字段片）取半透明叠加后的等效实色；
+   注意别碰状态色标签(.rv-tag)和红色删除键(.er-del)，它们有语义色 */
+.sr-group-head, .sr-chip, .s-chip,
+.cf-btn--file, .er-filebtn, .au-codebtn, .pf-del {
+    background-color: #d5c9b3;
 }

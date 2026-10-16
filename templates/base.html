@@ -13,6 +13,14 @@ base.html — 基础模板（所有页面的"骨架"）
 
 这种机制叫"模板继承"（Template Inheritance），
 通过 Jinja2 的 "block" 和 "endblock" 标签语法实现。
+
+【UI 改版 2026-10-15】严格对齐 Figma《方言调查》画板：
+  · 顶栏：深青绿底，三栏栅格 —— 印章 + 平台名 + 副标 + 项目号 居中，操作区靠右
+  · 画框：内容区四周深棕装裱双线（.page-frame）
+  · 底纹：宣纸色 + 水墨晕染（样式见 style.css 第 21 节）
+  · 页脚：祥云回纹带（素材图平铺）+ 项目名
+子页面可用 nav_actions 区块覆盖顶栏右侧（放搜索框或「返回」按钮）。
+============================================================================
 -->
 <html lang="zh-CN">
 <head>
@@ -24,7 +32,7 @@ base.html — 基础模板（所有页面的"骨架"）
     然后把整个页面缩小成蚂蚁大小，用户需要双指放大才能看清。
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}方言调查软件{% endblock %}</title>
+    <title>{% block title %}汉语方言采录展示平台{% endblock %}</title>
 
     <!-- 引入外部 CSS 和 JS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -33,97 +41,97 @@ base.html — 基础模板（所有页面的"骨架"）
 <body>
     <!--
     ========================================================================
-    导航栏
+    顶栏（设计稿：深青绿 + 圆形印章 + 平台名居中 + 右侧操作区）
     ========================================================================
-    使用 <nav> 标签表示导航区域（语义化 HTML）。
-
-    导航栏的显示逻辑：
-      - 如果用户已登录 → 显示完整菜单（首页、查询、采集、个人中心等）
-      - 如果用户未登录 → 只显示标题
+    采用三栏栅格：左列留白 / 中列品牌 / 右列操作，使品牌视觉居中。
+    右侧操作区由各页面通过 nav_actions 区块覆盖：
+      · 首页   → 搜索框
+      · 采集页 → 「返回首页」按钮
+      · 搜索结果 → 「返回搜索」按钮
+      · 其余页面 → 默认导航链接
     -->
-    <nav class="navbar">
-        <div class="nav-container">
-            <a href="{{ url_for('index') }}" class="nav-brand">方言调查软件</a>
-            <a href="{{ url_for('idx_overview') }}" style="margin-left:14px;font-size:14px;color:var(--color-text-secondary,#666);">方言索引</a>
+    <div class="page-frame">
+    <div class="page-paper">
+    <header class="site-header">
+        <div class="header-inner">
+            <!-- 左栏：画板左上角那四个手写字「方言怀梓」。
+                 画板核查（2026-10-16）：除首页外每张画板都有；
+                 首页把这四个字放在正文当主视觉，顶栏左栏是空的，故用区块留给首页清空。 -->
+            {% block brand_mark %}<span class="brand-mark" aria-hidden="true"></span>{% endblock %}
+            <a href="{{ url_for('index') }}" class="brand">
+                <!-- 圆形印章（素材图 static/img/seal.png，取自设计稿） -->
+                <span class="brand-seal" aria-hidden="true"></span>
+                <span class="brand-text">
+                    <span class="brand-line1">
+                        <span class="brand-name">汉语方言采录展示平台</span>
+                        <span class="brand-sub">教育部人文社科项目结项成果</span>
+                    </span>
+                    <span class="brand-code">项目号：21YJA740032</span>
+                </span>
+            </a>
 
-            {% if current_user.is_authenticated %}
-            <!--
-            汉堡菜单按钮：在小屏幕上（手机），菜单会折叠，
-            点击这个按钮展开/收起菜单。
-            -->
-            <button class="nav-toggle" id="navToggle" aria-label="展开菜单">
-                <span></span><span></span><span></span>
-            </button>
-
-            <div class="nav-menu" id="navMenu">
-                <a href="{{ url_for('index') }}">首页</a>
-                <a href="{{ url_for('search') }}">查询</a>
-                <a href="{{ url_for('collect') }}">采集</a>
-                <a href="{{ url_for('import_data') }}">导入</a>
-                <a href="{{ url_for('profile') }}">个人中心</a>
-                {% if current_user.is_reviewer %}
-                <a href="{{ url_for('review_dashboard') }}" class="nav-review">审核后台</a>
-                <a href="{{ url_for('correction') }}" class="nav-review">数据修正</a>
+            <div class="header-actions">
+                {% block nav_actions %}
+                {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('index') }}" class="header-link">首页</a>
+                    <a href="{{ url_for('search') }}" class="header-link">查询</a>
+                    <a href="{{ url_for('collect') }}" class="header-link">采集</a>
+                    <a href="{{ url_for('profile') }}" class="header-link">个人中心</a>
+                    {% if current_user.is_reviewer %}
+                    <a href="{{ url_for('review_dashboard') }}" class="header-link">审核后台</a>
+                    <a href="{{ url_for('correction') }}" class="header-link">数据修正</a>
+                    {% endif %}
+                    <a href="{{ url_for('logout') }}" class="header-btn">退出</a>
+                {% else %}
+                    <a href="{{ url_for('login') }}" class="header-btn">登录</a>
+                    <a href="{{ url_for('register') }}" class="header-btn">注册</a>
                 {% endif %}
-                <a href="{{ url_for('logout') }}" class="nav-logout">退出</a>
+                {% endblock %}
             </div>
-            {% endif %}
         </div>
-    </nav>
+    </header>
 
-    <!--
-    ========================================================================
-    主内容区域
-    ========================================================================
-    每个子页面通过 "content" block 来填充这里的内容。
-    -->
-    <main class="main-container">
         <!--
         ====================================================================
-        闪现消息（Flash Messages）
+        主内容区域：每个子页面通过 content 区块填充
         ====================================================================
-        Flask 的 flash() 函数可以向用户展示一次性提示信息。
-        这些消息会在下次页面加载时显示，显示一次后就消失。
-
-        比如：
-          - 注册成功时显示绿色提示："注册成功！"
-          - 登录失败时显示红色警告："账号或密码不正确。"
-          - 数据提交成功时显示蓝色信息："等待审核通过..."
-
-        实现原理：
-          get_flashed_messages(with_categories=true) 获取所有待显示的消息，
-          每条消息有一个类别（success/danger/info/warning），
-          我们用这个类别来决定消息框的颜色。
         -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-            <div class="flash-container">
-                {% for category, message in messages %}
-                <div class="flash-message flash-{{ category }}">
-                    <!-- 关闭按钮，点击后隐藏这条消息 -->
-                    <button class="flash-close" onclick="this.parentElement.style.display='none'">&times;</button>
-                    {{ message }}
+        <main class="page-shell">
+            <!--
+            闪现消息（Flash Messages）
+            Flask 的 flash() 用于展示一次性提示：
+              - 注册成功 → 绿色；登录失败 → 红色；提交成功 → 蓝色
+            通过 get_flashed_messages(with_categories=true) 取回并用类别决定颜色。
+            -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}">
+                        <button class="flash-close" onclick="this.parentElement.style.display='none'">&times;</button>
+                        {{ message }}
+                    </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
-            </div>
-            {% endif %}
-        {% endwith %}
+                {% endif %}
+            {% endwith %}
 
-        <!-- ============================================================
-        这里是子页面的内容插入点
-        每个继承 base.html 的页面都会覆盖这个 block
-        ============================================================= -->
-        {% block content %}{% endblock %}
-    </main>
+            {% block content %}{% endblock %}
+        </main>
 
-    <!--
-    ========================================================================
-    页脚
-    ========================================================================
-    -->
-    <footer class="footer">
-        <p>&copy; 2026 武汉大学文学院方言调查项目组</p>
-    </footer>
+        <!-- 祥云回纹带（素材图平铺） -->
+        <div class="cloud-band"></div>
+
+        <!--
+        ====================================================================
+        页脚（设计稿：单行项目名）
+        ====================================================================
+        -->
+        <footer class="site-footer">
+            <p>@湘鄂渝过渡地带方言的特征及数据库建设</p>
+        </footer>
+    </div>
+    </div>
 
     <!--
     引入页面底部的 JavaScript。

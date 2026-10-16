@@ -1,179 +1,131 @@
 <!--
 ============================================================================
-import.html — 批量导入上传页
+import.html — 文件格式说明 + 批量导入
 ============================================================================
-用户在此上传 CSV 或 Excel 文件，系统解析后进入预览确认页。
+【UI 改版 2026-10-15】按 Figma 画板「文件格式说明」重做，采集页的
+「批量导入数据 → 选择文件 / 察看文件格式说明」都跳到这里。
 
-支持的文件格式：
-  - CSV（.csv）：逗号分隔文本，Excel/WPS 可导出
-  - Excel（.xlsx）：原生 Excel 格式
+结构与设计稿一致：
+  提示（列名中英文均可）        ← 设计稿这一行右侧是空的，放上传按钮
+  → 列说明表（列名中文 / 列名英文 / 是否必填 / 说明，328×121 设计 px）
+  → 示例数据表（328×21）
+  → 底部提示（需审核后展示、重复词条自动跳过）
+
+上传：沿用原来的「选中文件即提交」行为，POST 到 /import 后进入预览确认页。
+设计稿的列说明表只有 4 列、行高固定，这里同样用 7.5 设计 px 行高；
+真实列有 18 行，超出表格高度由表格自己滚动（表头吸顶）。
+尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 26 节）。
+============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}批量导入 - 方言调查软件{% endblock %}
+{% block title %}文件格式说明 · 汉语方言采录展示平台{% endblock %}
+
+<!-- 顶栏右侧：设计稿为米色「返回采集」胶囊 -->
+{% block nav_actions %}
+<a href="{{ url_for('collect') }}" class="header-btn header-btn--light">返回采集</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">批量导入数据</h1>
-    <p class="page-desc">上传 CSV 或 Excel 文件，快速导入大量方言词条数据。</p>
+{% set columns = [
+    ('词条 / 条目', 'word', '是', '要录入的词条内容，如“一”、“你好”'),
+    ('类别 / 类型', 'category', '是', '单字 / 短语 / 句子 / 长篇语料'),
+    ('方言区 / 方言点 / 地区', 'dialect_region', '否', '如“北京官话”、“粤语-广州话”'),
+    ('拼音 / 汉语拼音', 'pinyin', '否', '完整拼音，如：wǒ'),
+    ('声母', 'shengmu', '否', '声母，如：w'),
+    ('韵母', 'yunmu', '否', '韵母，如：o'),
+    ('声调', 'shengdiao', '否', '声调，如：3'),
+    ('反切上字', 'fanqie_shang', '否', '反切上字，如：居'),
+    ('反切下字', 'fanqie_xia', '否', '反切下字，如：六'),
+    ('国际音标 / IPA / 音标', 'ipa', '否', 'IPA 国际音标注音'),
+    ('上古韵 / 上古韵部', 'old_yun', '否', '上古音-韵（韵部），如：之部'),
+    ('上古纽 / 上古声纽', 'old_niu', '否', '上古音-纽（声纽），如：见母'),
+    ('中古摄', 'mid_she', '否', '中古音-摄'),
+    ('中古等', 'mid_deng', '否', '中古音-等'),
+    ('中古呼', 'mid_hu', '否', '中古音-呼'),
+    ('中古调', 'mid_diao', '否', '中古音-调'),
+    ('中古韵', 'mid_yun', '否', '中古音-韵'),
+    ('中古纽', 'mid_niu', '否', '中古音-纽')
+] %}
+{% set sample_head = ['词条', '类别', '方言区', '声母', '韵母', '声调',
+                      '反切上字', '反切下字', '国际音标',
+                      '中古-摄', '中古-等', '中古-呼', '中古-调', '中古-韵', '中古-纽'] %}
+{% set sample_row = ['天', '单字', '北京官话', 't', 'ian', '55',
+                     '他', '前', 'tʰiɛn⁵⁵', '山', '四', '開', '平', '先', '透'] %}
 
-    <!-- 上传区域 -->
-    <div class="search-panel">
-        <form method="POST" action="{{ url_for('import_data') }}" enctype="multipart/form-data">
-            <div class="import-upload-area">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none"
-                     stroke="currentColor" stroke-width="1.5" style="color:var(--text-secondary);margin-bottom:8px;">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-                    <polyline points="17 8 12 3 7 8"/>
-                    <line x1="12" y1="3" x2="12" y2="15"/>
-                </svg>
-                <p style="margin-bottom:8px;">点击下方按钮选择文件，或将文件拖拽到此处</p>
-                <label class="import-file-label">
+<div class="search-page if-page">
+    <h1 class="search-title">文件格式说明</h1>
+
+    <div class="if-wrap">
+        <!-- ---------- 提示 + 上传（设计稿这一行右侧留白，用来放上传） ---------- -->
+        <div class="if-toprow">
+            <p class="if-note">提示：请确保你的 CSV 或 Excel 文件包含以下列（中英文列名均可）</p>
+            <form class="if-upload" method="POST"
+                  action="{{ url_for('import_data') }}" enctype="multipart/form-data">
+                <label class="cf-btn cf-btn--file cf-btn--link">
                     选择文件
-                    <input type="file" name="import_file" accept=".csv,.xlsx"
+                    <input type="file" name="import_file" accept=".csv,.xlsx" hidden
                            onchange="this.form.submit()">
                 </label>
-                <p class="import-hint">支持 .csv 和 .xlsx 格式，编码支持 UTF-8 和 GBK</p>
-            </div>
-        </form>
-    </div>
+                <span class="if-uploadhint">支持 .csv / .xlsx</span>
+            </form>
+        </div>
 
-    <!-- 模板和格式说明 -->
-    <div class="template-section">
-        <details>
-            <summary>查看文件格式说明</summary>
-            <div style="margin-top:12px;">
-                <p>请确保你的 CSV 或 Excel 文件包含以下列（中英文列名均可）：</p>
-                <table class="data-table" style="margin-top:8px;">
-                    <thead>
-                        <tr>
-                            <th>列名（中文）</th>
-                            <th>列名（英文）</th>
-                            <th>是否必填</th>
-                            <th>说明</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>词条 / 条目</td><td>word</td>
-                            <td>是</td>
-                            <td>要录入的词条内容，如"一"、"你好"</td>
-                        </tr>
-                        <tr>
-                            <td>类别 / 类型</td><td>category</td>
-                            <td>是</td>
-                            <td>单字 / 短语 / 句子 / 长篇语料</td>
-                        </tr>
-                        <tr>
-                            <td>方言区 / 方言点 / 地区</td><td>dialect_region</td>
-                            <td>否</td>
-                            <td>如"北京官话"、"粤语-广州话"</td>
-                        </tr>
-                        <tr>
-                            <td>拼音 / 汉语拼音</td><td>pinyin</td>
-                            <td>否</td>
-                            <td>完整拼音，如：wǒ</td>
-                        </tr>
-                        <tr>
-                            <td>声母</td><td>shengmu</td>
-                            <td>否</td>
-                            <td>声母，如：w</td>
-                        </tr>
-                        <tr>
-                            <td>韵母</td><td>yunmu</td>
-                            <td>否</td>
-                            <td>韵母，如：o</td>
-                        </tr>
-                        <tr>
-                            <td>声调</td><td>shengdiao</td>
-                            <td>否</td>
-                            <td>声调，如：3</td>
-                        </tr>
-                        <tr>
-                            <td>反切上字</td><td>fanqie_shang</td>
-                            <td>否</td>
-                            <td>反切上字，如：居</td>
-                        </tr>
-                        <tr>
-                            <td>反切下字</td><td>fanqie_xia</td>
-                            <td>否</td>
-                            <td>反切下字，如：六</td>
-                        </tr>
-                        <tr>
-                            <td>国际音标 / IPA / 音标</td><td>ipa</td>
-                            <td>否</td>
-                            <td>IPA 国际音标注音</td>
-                        </tr>
-                        <tr>
-                            <td>上古韵 / 上古韵部</td><td>old_yun</td>
-                            <td>否</td>
-                            <td>上古音-韵（韵部），如：之部</td>
-                        </tr>
-                        <tr>
-                            <td>上古纽 / 上古声纽</td><td>old_niu</td>
-                            <td>否</td>
-                            <td>上古音-纽（声纽），如：见母</td>
-                        </tr>
-                        <tr>
-                            <td>中古摄</td><td>mid_she</td>
-                            <td>否</td>
-                            <td>中古音-摄</td>
-                        </tr>
-                        <tr>
-                            <td>中古等</td><td>mid_deng</td>
-                            <td>否</td>
-                            <td>中古音-等</td>
-                        </tr>
-                        <tr>
-                            <td>中古呼</td><td>mid_hu</td>
-                            <td>否</td>
-                            <td>中古音-呼</td>
-                        </tr>
-                        <tr>
-                            <td>中古调</td><td>mid_diao</td>
-                            <td>否</td>
-                            <td>中古音-调</td>
-                        </tr>
-                        <tr>
-                            <td>中古韵</td><td>mid_yun</td>
-                            <td>否</td>
-                            <td>中古音-韵</td>
-                        </tr>
-                        <tr>
-                            <td>中古纽</td><td>mid_niu</td>
-                            <td>否</td>
-                            <td>中古音-纽</td>
-                        </tr>
-                    </tbody>
-                </table>
+        <!-- ---------- 列说明表 ---------- -->
+        <div class="if-tablewrap">
+            <table class="if-table">
+                <colgroup>
+                    <col style="width:20.4%"><col style="width:20.1%">
+                    <col style="width:29.3%"><col style="width:30.2%">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th>列名（中文）</th>
+                        <th>列名（英文）</th>
+                        <th>是否必填</th>
+                        <th>说明</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cn, en, required, desc in columns %}
+                    <tr>
+                        <td title="{{ cn }}">{{ cn }}</td>
+                        <td title="{{ en }}">{{ en }}</td>
+                        <td title="{{ required }}">{{ required }}</td>
+                        <td title="{{ desc }}">{{ desc }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
 
-                <p style="margin-top:16px;">
-                    <strong>示例数据：</strong>
-                </p>
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>词条</th><th>类别</th><th>方言区</th>
-                            <th>声母</th><th>韵母</th><th>声调</th><th>反切上字</th><th>反切下字</th><th>国际音标</th><th>上古-摄</th><th>上古-等</th><th>上古-呼</th><th>上古-调</th><th>上古-韵</th><th>上古-纽</th><th>中古-摄</th><th>中古-等</th><th>中古-呼</th><th>中古-调</th><th>中古-韵</th><th>中古-纽</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>天</td><td>单字</td><td>北京官话</td>
-                            <td>tian1</td><td>tʰiɛn⁵⁵</td><td>透母真部</td><td>山開四平先透</td>
-                        </tr>
-                        <tr>
-                            <td>你好</td><td>短语</td><td>粤语-广州话</td>
-                            <td>ni3 hao3</td><td>nei¹³ hou³⁵</td><td></td><td></td>
-                        </tr>
-                    </tbody>
-                </table>
+        <!-- ---------- 示例数据 ---------- -->
+        <p class="if-sub">示例数据：</p>
+        <div class="if-samplewrap">
+            <table class="if-table if-table--sample">
+                <colgroup>
+                    <col style="width:5.5%"><col style="width:6.5%"><col style="width:12%">
+                    <col style="width:5.5%"><col style="width:6.5%"><col style="width:5.5%">
+                    <col style="width:9%"><col style="width:9%"><col style="width:14.2%">
+                    <col style="width:4.3%"><col style="width:4.3%"><col style="width:4.3%">
+                    <col style="width:4.3%"><col style="width:4.3%"><col style="width:4.3%">
+                </colgroup>
+                <thead>
+                    <tr>
+                        {% for h in sample_head %}<th>{{ h }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        {% for v in sample_row %}<td>{{ v }}</td>{% endfor %}
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
-                <p style="margin-top:12px; color:var(--text-secondary); font-size:0.85rem;">
-                    提示：所有导入的数据需要经过审核后才能对外展示。
-                    重复的词条（相同名称+相同类别）会自动跳过。
-                </p>
-            </div>
-        </details>
+        <!-- ---------- 底部提示 ---------- -->
+        <p class="if-note if-note--bottom">
+            提示：所有导入的数据需要经过审核后才能对外展示。重复的词条（相同名称+相同类别）会自动跳过。
+        </p>
     </div>
 </div>
 {% endblock %}

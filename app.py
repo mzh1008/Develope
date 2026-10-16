@@ -531,9 +531,8 @@ def login():
         # 用户提交了登录表单
         account = request.form.get("account", "").strip()
         password = request.form.get("password", "").strip()
-        # 身份选择：user=普通用户(0) / contributor=语料贡献人(1)，对应 is_reviewer
-        identity = request.form.get("identity", "user").strip()
-        want_reviewer = (identity == "contributor")
+        # 身份不再由用户选择：登录后 current_user.is_reviewer 直接取账号自身的属性，
+        # 是不是语料贡献人登录进去自然就体现出来了。（原「身份」下拉已按 UI 稿删除）
         # 记住登录状态（勾了"记住我"则为 True）
         remember = request.form.get("remember") == "on"
 
@@ -551,12 +550,6 @@ def login():
         # 如果匹配返回 True，不匹配返回 False
         if user is None or not check_password_hash(user.password_hash, password):
             flash("账号或密码不正确。", "danger")
-            return render_template("login.html")
-
-        # 身份校验：所选身份必须与账号的 is_reviewer 一致
-        if user.is_reviewer != want_reviewer:
-            role_name = "语料贡献人" if want_reviewer else "普通用户"
-            flash(f"该账号不是{role_name}身份，请重新选择身份。", "danger")
             return render_template("login.html")
 
         # 登录成功！
@@ -2087,9 +2080,38 @@ def review_dashboard():
 
     说明：展示库本身不再有审核状态，
     用户提交的添加/修改申请在此审核，通过后由审核员写入展示库。
+
+    两栏各自可按状态筛选（?add_status= / ?modify_status=，空＝全部），
+    每栏最多取 100 条交给卡片区自己滚动，不再需要翻页。
     """
+    add_status = request.args.get("add_status", "").strip()
+    modify_status = request.args.get("modify_status", "").strip()
+
+    def _pick(model, status):
+        q = model.query
+        if status in ("pending", "approved", "rejected"):
+            q = q.filter(model.status == status)
+        return q.order_by(model.created_at.desc()).limit(100).all()
+
+    add_items = [{
+        "req": r,
+        "applicant": _applicant_name(r.applicant_id),
+        "status_label": _status_label(r.status),
+    } for r in _pick(AddRequest, add_status)]
+
+    modify_items = [{
+        "req": r,
+        "applicant": _applicant_name(r.applicant_id),
+        "status_label": _status_label(r.status),
+        "entry": Entry.query.get(r.entry_id) if r.entry_id else None,
+    } for r in _pick(ModifyRequest, modify_status)]
+
     return render_template(
         "review_dashboard.html",
+        add_items=add_items,
+        modify_items=modify_items,
+        add_status=add_status,
+        modify_status=modify_status,
         add_pending=AddRequest.query.filter_by(status="pending").count(),
         add_approved=AddRequest.query.filter_by(status="approved").count(),
         add_rejected=AddRequest.query.filter_by(status="rejected").count(),
@@ -2174,14 +2196,15 @@ def review_modify_requests():
 def approve_add_request(req_id):
     """通过添加申请：把词条写入展示库 entry，申请状态置 approved。"""
     req = AddRequest.query.get_or_404(req_id)
-    if req.status != "pending":
-        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
-        return redirect(url_for("review_add_requests"))
+    # 允许「重审通过」：被拒过的申请可以重新通过；已通过的不用重复点
+    if req.status == "approved":
+        flash(f"「{req.word}」已经是「已通过」，无需重复通过。", "warning")
+        return redirect(url_for("review_dashboard"))
 
     # 防重复：(word, pinyin) 已存在于展示库则拒绝（多音字按拼音区分）
     if Entry.query.filter_by(word=req.word, pinyin=req.pinyin).first():
         flash(f"展示库中已有「{req.word}」（拼音 {req.pinyin or '空'}），请改走修改申请。", "warning")
-        return redirect(url_for("review_add_requests"))
+        return redirect(url_for("review_dashboard"))
 
     entry = Entry(
         word=req.word,
@@ -2197,7 +2220,7 @@ def approve_add_request(req_id):
     req.status = "approved"
     db.session.commit()
     flash(f"已通过添加申请：'{req.word}'已加入展示库。", "success")
-    return redirect(url_for("review_add_requests"))
+    return redirect(url_for("review_dashboard"))
 
 
 @app.route("/review/reject_add/<int:req_id>", methods=["POST"])
@@ -2206,17 +2229,21 @@ def approve_add_request(req_id):
 def reject_add_request(req_id):
     """拒绝添加申请：置 rejected 并填写拒绝原因。"""
     req = AddRequest.query.get_or_404(req_id)
-    if req.status != "pending":
-        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
-        return redirect(url_for("review_add_requests"))
+    # 允许「重审拒绝」：通过过的申请可以改判拒绝；已拒绝的不用重复点
+    if req.status == "rejected":
+        flash(f"「{req.word}」已经是「已拒绝」，无需重复拒绝。", "warning")
+        return redirect(url_for("review_dashboard"))
 
+    was_approved = (req.status == "approved")
     reason = request.form.get("reason", "").strip()
     req.status = "rejected"
     req.reject_reason = reason
     db.session.commit()
     msg = f"已拒绝添加申请：'{req.word}'。" + (f"原因：{reason}" if reason else "")
+    if was_approved:
+        msg += "（该词条之前已写入展示库，重审只改了申请状态，未自动下架——如需撤下请在「数据修正」里处理。）"
     flash(msg, "info")
-    return redirect(url_for("review_add_requests"))
+    return redirect(url_for("review_dashboard"))
 
 
 @app.route("/review/approve_modify/<int:req_id>", methods=["POST"])
@@ -2225,14 +2252,15 @@ def reject_add_request(req_id):
 def approve_modify_request(req_id):
     """通过修改申请：把申请中的完整字段覆盖写入展示库 entry，申请置 approved。"""
     req = ModifyRequest.query.get_or_404(req_id)
-    if req.status != "pending":
-        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
-        return redirect(url_for("review_modify_requests"))
+    # 允许「重审通过」：被拒过的修改可以重新应用；已通过的不用重复点
+    if req.status == "approved":
+        flash(f"「{req.word}」的修改申请已经是「已通过」，无需重复通过。", "warning")
+        return redirect(url_for("review_dashboard"))
 
     entry = Entry.query.get(req.entry_id)
     if not entry:
         flash("目标词条不存在，无法应用修改。", "danger")
-        return redirect(url_for("review_modify_requests"))
+        return redirect(url_for("review_dashboard"))
 
     entry.word = req.word
     entry.pinyin = req.pinyin
@@ -2257,14 +2285,14 @@ def approve_modify_request(req_id):
     ).first()
     if clash:
         flash(f"「{req.word}」（拼音 {req.pinyin or '空'}）已存在于展示库另一词条，无法应用此修改。", "warning")
-        return redirect(url_for("review_modify_requests"))
+        return redirect(url_for("review_dashboard"))
     # 记录最后修改人（申请者）与时间，体现"覆盖效果"
     entry.updated_by = req.applicant_id
     entry.updated_at = datetime.utcnow()
     req.status = "approved"
     db.session.commit()
     flash(f"已通过修改申请：'{entry.word}'的展示库数据已更新。", "success")
-    return redirect(url_for("review_modify_requests"))
+    return redirect(url_for("review_dashboard"))
 
 
 @app.route("/review/reject_modify/<int:req_id>", methods=["POST"])
@@ -2273,17 +2301,21 @@ def approve_modify_request(req_id):
 def reject_modify_request(req_id):
     """拒绝修改申请：置 rejected 并填写拒绝原因。"""
     req = ModifyRequest.query.get_or_404(req_id)
-    if req.status != "pending":
-        flash(f"该申请已是「{_status_label(req.status)}」状态，无法重复审核。", "warning")
-        return redirect(url_for("review_modify_requests"))
+    # 允许「重审拒绝」：通过过的修改可以改判拒绝；已拒绝的不用重复点
+    if req.status == "rejected":
+        flash(f"「{req.word}」的修改申请已经是「已拒绝」，无需重复拒绝。", "warning")
+        return redirect(url_for("review_dashboard"))
 
+    was_approved = (req.status == "approved")
     reason = request.form.get("reason", "").strip()
     req.status = "rejected"
     req.reject_reason = reason
     db.session.commit()
     msg = f"已拒绝修改申请：'{req.word}'。" + (f"原因：{reason}" if reason else "")
+    if was_approved:
+        msg += "（该修改之前已覆盖展示库，重审只改了申请状态，未回滚数据——如需还原请在「数据修正」里处理。）"
     flash(msg, "info")
-    return redirect(url_for("review_modify_requests"))
+    return redirect(url_for("review_dashboard"))
 
 
 # ============================================================================

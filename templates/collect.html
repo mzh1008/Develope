@@ -1,225 +1,369 @@
 <!--
 ============================================================================
-collect.html — 数据采集主页面（申请制）
+collect.html — 方言数据采集
 ============================================================================
-流程：
-  1. 输入词条内容搜索
-  2. 展示库中【不存在】该字 → 跳转到添加申请页（/collect/add）
-  3. 展示库中【存在】该字 → 显示该字的全部方言记录（有多少条列多少条）、
-     方言录音区（选择方言 + 录音/上传音频，提交到 /api/records），
-     以及"数据有问题/我要修改"按钮（跳转 /collect/modify/<id>）
+【UI 改版 2026-10-15】按 Figma 画板「采集页面」重做，一列「标签 + 控件」的竖排表单：
+  选择词条类型 → 输入词条内容 + 搜索 → 提示 → 方言区/方言点
+  → 声母/韵母/声调 → 国际音标（IPA 可选）→ 录音或上传音频
+  → 批量导入数据（跳转到文件格式说明页）→【开始检索】
+
+行为（沿用原有申请制流程，未改后端接口）：
+  1. 搜索词条 → /collect/search_entry
+  2. 库中不存在 → 直接跳 /collect/add 提交添加申请
+  3. 库中存在   → 在结果区列出该词的已有方言记录，
+                  下方这套「方言区 + 声韵调 + IPA + 录音」控件即对该词条生效，
+                  提交走 /api/records（审核通过后才对外展示）
+  4. 同名多音字 → 结果区列出候选，选一个再录
+  「批量导入数据」整行跳到 /import（文件格式说明 + 上传），满足成批录入的入口。
+尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 25 节）。
+============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}采集 - 方言调查软件{% endblock %}
+{% block title %}方言数据采集 · 汉语方言采录展示平台{% endblock %}
+
+<!-- 顶栏右侧：设计稿为米色「返回首页」胶囊 -->
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">数据采集</h1>
-    <p class="page-desc">搜索词条：<strong>已存在</strong>的字可录音补充方言数据或提交修改申请；<strong>不存在</strong>的字提交添加申请，审核通过后才会更新展示数据。</p>
+<div class="search-page">
+    <h1 class="search-title">方言数据采集</h1>
 
-    <!-- 搜索 -->
-    <div class="search-panel">
-        <h2>第一步：搜索词条</h2>
-        <div class="form-group">
-            <label class="form-label">选择词条类型</label>
-            <div class="radio-group" id="collectCategoryGroup">
-                <label class="radio-item"><input type="radio" name="collect_category" value="single_char" checked> 单字</label>
-                <label class="radio-item"><input type="radio" name="collect_category" value="phrase"> 短语</label>
-                <label class="radio-item"><input type="radio" name="collect_category" value="sentence"> 句子</label>
+    <form class="cf-form" id="collectForm" onsubmit="return false;">
+        <!-- ---------- 选择词条类型 ---------- -->
+        <div class="cf-row">
+            <span class="cf-label">选择词条类型</span>
+            <div class="cf-radios">
+                <label class="s-radio">
+                    <input type="radio" name="collect_category" value="single_char" checked>
+                    <span class="s-dot" aria-hidden="true"></span>单字
+                </label>
+                <label class="s-radio">
+                    <input type="radio" name="collect_category" value="phrase">
+                    <span class="s-dot" aria-hidden="true"></span>短语
+                </label>
+                <label class="s-radio">
+                    <input type="radio" name="collect_category" value="sentence">
+                    <span class="s-dot" aria-hidden="true"></span>句子
+                </label>
             </div>
         </div>
-        <div class="form-group">
-            <label for="collectKeyword" class="form-label">输入词条内容</label>
-            <div class="search-input-row">
-                <input type="text" id="collectKeyword" class="form-input"
-                       placeholder="输入单字、词语或句子..." value="{{ keyword }}">
-                <button type="button" class="btn btn-primary" onclick="searchEntries()">搜索</button>
+
+        <!-- ---------- 输入词条内容 + 搜索 ---------- -->
+        <div class="cf-row">
+            <label class="cf-label" for="collectKeyword">输入词条内容</label>
+            <input class="cf-input" type="text" id="collectKeyword"
+                   placeholder="输入单字、词语或句子..." value="{{ keyword }}">
+            <button type="button" class="cf-btn" onclick="searchEntries()">搜索</button>
+        </div>
+
+        <!-- ---------- 提示 ---------- -->
+        <div class="cf-note">
+            <p>提示：</p>
+            <p>搜索词条：已存在的字可录音补充方言数据或提交修改申请</p>
+            <p>不存在的字提交添加申请，审核通过后才会更新展示数据。</p>
+        </div>
+
+        <!-- ---------- 搜索结果区（搜索后由脚本填充） ---------- -->
+        <div class="cf-result" id="collectResult"></div>
+
+        <!-- ============================================================
+        以下四行是「给某个词条补充方言读音」的录入区。
+        在搜索命中词条之前它们是锁住的（灰显 + disabled），
+        避免用户先把它填满、点开始检索时却无词条可挂。
+        命中后 selectTarget() 会调用 setRecordEnabled(true) 解锁。
+        ============================================================ -->
+        <div class="cf-recordblock is-off" id="cfRecordBlock">
+        <!-- ---------- 方言区 / 方言点 ---------- -->
+        <div class="cf-row cf-row--flush">
+            <label class="cf-label" for="recRegion">方言区/方言点</label>
+            <input class="cf-input" type="text" id="recRegion"
+                   placeholder="如北京官话、粤语-广州话">
+        </div>
+
+        <!-- ---------- 声母 / 韵母 / 声调 ---------- -->
+        <div class="cf-row">
+            <div class="cf-sandhi">
+                <label class="cf-sub">
+                    <span class="cf-sublabel">声母</span>
+                    <input class="cf-input cf-input--sm" type="text" id="recSheng" placeholder="零声母填 ø">
+                </label>
+                <label class="cf-sub">
+                    <span class="cf-sublabel">韵母</span>
+                    <input class="cf-input cf-input--sm" type="text" id="recYun" placeholder="如uo">
+                </label>
+                <label class="cf-sub">
+                    <span class="cf-sublabel">声调</span>
+                    <input class="cf-input cf-input--sm" type="text" id="recDiao" placeholder="如44">
+                </label>
             </div>
         </div>
-    </div>
 
-    <!-- 结果区 -->
-    <div id="collectResult"></div>
+        <!-- ---------- 国际音标（可选） ---------- -->
+        <div class="cf-row">
+            <label class="cf-label" for="recIpa">国际音标（IPA可选）</label>
+            <input class="cf-input" type="text" id="recIpa"
+                   placeholder="留空则按“声＋韵＋调”自动生成，如uo44">
+        </div>
+
+        <!-- ---------- 录音或上传音频 ---------- -->
+        <div class="cf-row">
+            <span class="cf-label">录音或上传音频</span>
+            <input type="file" id="recAudio" name="audio_file" accept="audio/*" hidden>
+            <label class="cf-btn cf-btn--file" for="recAudio">选择文件</label>
+            <button type="button" id="recBtn" class="cf-btn cf-btn--file record-btn"
+                    onclick="toggleRecording(event)">开始录音</button>
+            <!-- 计时器：录音中由脚本显示（main.js 只负责写时间） -->
+            <span class="cf-timer record-timer" id="recTimer">00:00</span>
+        </div>
+        </div><!-- /.cf-recordblock -->
+
+        <!-- ---------- 批量导入数据 → 文件格式说明 / 上传页 ---------- -->
+        <div class="cf-row">
+            <span class="cf-label">批量导入数据</span>
+            <div class="cf-import">
+                <a class="cf-btn cf-btn--file cf-btn--link"
+                   href="{{ url_for('import_data') }}">选择文件</a>
+                <span class="cf-import-hint">支持.csv和.xlsx格式，编码支持UTF-8和GBK</span>
+                <a class="cf-import-link" href="{{ url_for('import_data') }}">察看文件格式说明</a>
+            </div>
+        </div>
+
+        <!-- ---------- 主按钮 ---------- -->
+        <div class="cf-submit-row">
+            <button type="submit" class="cf-submit" id="cfSubmit">开始检索</button>
+        </div>
+    </form>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-function categoryLabel(cat) {
-    const map = {'single_char': '单字', 'phrase': '短语', 'sentence': '句子', 'long_text': '长篇语料'};
-    return map[cat] || cat;
-}
+/** 当前选中的词条类型 */
 function currentCategory() {
     return document.querySelector('input[name="collect_category"]:checked').value;
 }
 
-/** 渲染该词条已有的方言记录（有多少条列多少条） */
+function categoryLabel(cat) {
+    const map = {'single_char': '单字', 'phrase': '短语', 'sentence': '句子', 'long_text': '长篇语料'};
+    return map[cat] || cat;
+}
+
+/** 当前正在为哪个词条补充读音（同名多音字时由用户点选） */
+let targetEntryId = null;
+
+/**
+ * 锁定 / 解锁下方「方言区 + 声韵调 + IPA + 录音」录入区。
+ * 没有命中词条时这些控件没有落点，全部 disabled 并灰显；
+ * 命中后由 selectTarget() 解锁，主按钮的文案也跟着切换。
+ */
+function setRecordEnabled(on) {
+    const block = document.getElementById('cfRecordBlock');
+    if (block) block.classList.toggle('is-off', !on);
+    ['recRegion', 'recSheng', 'recYun', 'recDiao', 'recIpa', 'recAudio', 'recBtn']
+        .forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.disabled = !on;
+        });
+    const submit = document.getElementById('cfSubmit');
+    if (submit) submit.textContent = on ? '保存方言读音' : '开始检索';
+}
+
+/** 渲染某词条已有的方言记录（有多少条列多少条） */
 function renderRecords(entryId, container) {
-    fetch(`/api/entry/${entryId}/records`)
+    if (!container) return;
+    fetch('/api/entry/' + entryId + '/records')
         .then(r => r.json())
         .then(records => {
             if (!records.length) {
-                container.innerHTML = '<p class="form-hint">该词条暂无方言记录，成为第一个录音人吧。</p>';
+                container.innerHTML = '<p>该词条暂无方言记录，成为第一个录音人吧。</p>';
                 return;
             }
-            let html = `<h3 style="margin:10px 0 6px;">已有方言记录（${records.length} 条）</h3><ul class="entry-result-list">`;
+            let html = '<p>已有方言记录（' + records.length + ' 条）：</p><ul>';
             records.forEach(rec => {
-                html += `<li class="entry-result-item"
-                             style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                    <span class="entry-word">${rec.dialect_region}</span>
-                    <span class="ipa-text">声：${rec.ipa_sheng || '—'}</span>
-                    <span class="ipa-text">韵：${rec.ipa_yun || '—'}</span>
-                    <span class="ipa-text">调：${rec.ipa_diao || '—'}</span>
-                    <span class="ipa-text"><strong>IPA：</strong>${rec.ipa || '—'}</span>
-                    ${rec.audio_url ? `<audio controls preload="none" src="${rec.audio_url}" style="height:28px; margin-left:auto;"></audio>` : ''}
-                </li>`;
+                html += '<li>' + rec.dialect_region
+                     + '　声：' + (rec.ipa_sheng || '—')
+                     + '　韵：' + (rec.ipa_yun || '—')
+                     + '　调：' + (rec.ipa_diao || '—')
+                     + '　IPA：' + (rec.ipa || '—')
+                     + (rec.audio_url
+                        ? '　<audio controls preload="none" src="' + rec.audio_url + '" style="height:24px;"></audio>'
+                        : '')
+                     + '</li>';
             });
             html += '</ul>';
             container.innerHTML = html;
-        });
-}
-
-/** 提交方言录音（POST /api/records）；多音字页面按 entryId 定位自己的表单 */
-function submitRecord(entryId) {
-    const region = document.getElementById('recRegion' + entryId).value.trim();
-    if (!region) { alert('请填写方言区/方言点名称。'); return; }
-    const formData = new FormData();
-    formData.append('entry_id', entryId);
-    formData.append('dialect_region', region);
-    formData.append('ipa_sheng', document.getElementById('recSheng' + entryId).value.trim());
-    formData.append('ipa_yun', document.getElementById('recYun' + entryId).value.trim());
-    formData.append('ipa_diao', document.getElementById('recDiao' + entryId).value.trim());
-    formData.append('ipa', document.getElementById('recIpa' + entryId).value.trim());
-    const fileInput = document.getElementById('recAudio' + entryId);
-    if (fileInput && fileInput.files.length) {
-        formData.append('audio_file', fileInput.files[0]);
-    }
-    fetch('/api/records', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            const msg = document.getElementById('recMsg' + entryId);
-            msg.style.display = 'block';
-            msg.className = 'flash-message flash-' + (data.success ? 'success' : 'danger');
-            msg.textContent = data.message || (data.success ? '保存成功' : '保存失败');
-            if (data.success) {
-                document.getElementById('recRegion' + entryId).value = '';
-                document.getElementById('recSheng' + entryId).value = '';
-                document.getElementById('recYun' + entryId).value = '';
-                document.getElementById('recDiao' + entryId).value = '';
-                document.getElementById('recIpa' + entryId).value = '';
-                fileInput.value = '';
-                renderRecords(entryId, document.getElementById('recList' + entryId));
-            }
         })
-        .catch(err => alert('提交失败：' + err.message));
+        .catch(() => { container.innerHTML = '<p>记录加载失败。</p>'; });
 }
 
-/** 渲染单个词条面板：信息 + 录音区 + 修改按钮（多音字每个拼音一个面板） */
-function entryPanelHtml(e) {
-    return `
-    <div class="search-panel">
-        <h2>${e.word} <span class="entry-category-tag">${categoryLabel(e.category)}</span>
-            <span class="ipa-text" style="margin-left:6px;">拼音 ${e.pinyin || '-'}</span></h2>
-        <p class="form-hint">声母/韵母/声调：${e.shengmu || '-'}/${e.yunmu || '-'}/${e.shengdiao || '-'}
-            ｜ 上古音：${(e.old_niu || '')}${(e.old_yun || '')}</p>
-        <div id="recList${e.id}"></div>
-
-        <h3 style="margin:12px 0 6px;">选择方言并录音 / 上传音频</h3>
-        <div id="recMsg${e.id}" style="display:none; margin-bottom:8px;"></div>
-        <form onsubmit="event.preventDefault(); submitRecord(${e.id});">
-            <div class="form-group">
-                <label class="form-label">方言区 / 方言点 *</label>
-                <input type="text" id="recRegion${e.id}" class="form-input" required placeholder="如：北京官话、粤语-广州话">
-            </div>
-            <div class="form-row" style="display:flex; gap:8px;">
-                <div class="form-group" style="flex:1;">
-                    <label class="form-label">声母</label>
-                    <input type="text" id="recSheng${e.id}" class="form-input" placeholder="零声母填 ø">
-                </div>
-                <div class="form-group" style="flex:1;">
-                    <label class="form-label">韵母</label>
-                    <input type="text" id="recYun${e.id}" class="form-input" placeholder="如 uo">
-                </div>
-                <div class="form-group" style="flex:1;">
-                    <label class="form-label">声调</label>
-                    <input type="text" id="recDiao${e.id}" class="form-input" placeholder="如 44">
-                </div>
-            </div>
-            <div class="form-group">
-                <label class="form-label">国际音标（IPA，可选）</label>
-                <input type="text" id="recIpa${e.id}" class="form-input" placeholder="留空则按 声+韵+调 自动生成，如 uo⁴⁴">
-            </div>
-            <div class="form-group">
-                <label class="form-label">录音或上传音频</label>
-                <input type="file" id="recAudio${e.id}" name="audio_file" class="form-input" accept="audio/*" capture>
-                <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
-                    <button type="button" class="btn btn-outline btn-sm record-btn"
-                            onclick="toggleRecording(event)">开始录音</button>
-                    <span class="record-timer" style="display:none; font-family:monospace;">00:00</span>
-                </div>
-            </div>
-            <button type="submit" class="btn btn-success btn-block">保存方言读音</button>
-        </form>
-
-        <div style="margin-top:16px; text-align:center;">
-            <p class="form-hint">发现数据有误？</p>
-            <a href="/collect/modify/${e.id}" class="btn btn-outline">数据有问题 / 我要修改</a>
-        </div>
-    </div>`;
+/** 选定要补充读音的词条 */
+function selectTarget(entryId, word, pinyin) {
+    targetEntryId = entryId;
+    const label = document.getElementById('cfTarget');
+    if (label) label.textContent = word + (pinyin ? '（' + pinyin + '）' : '');
+    setRecordEnabled(true);
+    renderRecords(entryId, document.getElementById('cfRecords'));
 }
 
-/** 搜索：不存在 → 跳添加页；存在 → 每个拼音条目一个录音面板 */
+/** 结果区里的一句反馈（保存成功 / 失败），不弹 alert */
+function showRecordMsg(text, ok) {
+    const msg = document.getElementById('cfMsg');
+    if (!msg) return;
+    msg.textContent = text;
+    msg.className = 'cf-msg ' + (ok ? 'is-ok' : 'is-bad');
+}
+
+/** 搜索：不存在 → 跳添加页；存在 → 列出记录并锁定目标词条 */
 function searchEntries() {
     const keyword = document.getElementById('collectKeyword').value.trim();
     const category = currentCategory();
     const resultDiv = document.getElementById('collectResult');
 
-    if (!keyword) { resultDiv.innerHTML = '<p class="form-hint">请输入要搜索的词条内容。</p>'; return; }
+    if (!keyword) {
+        resultDiv.innerHTML = '<div class="cf-entry">请输入要搜索的词条内容。</div>';
+        return;
+    }
+    resultDiv.innerHTML = '<div class="cf-entry">搜索中...</div>';
 
-    resultDiv.innerHTML = '<p class="form-hint">搜索中...</p>';
-
-    fetch(`/collect/search_entry?keyword=${encodeURIComponent(keyword)}&category=${encodeURIComponent(category)}`)
+    fetch('/collect/search_entry?keyword=' + encodeURIComponent(keyword)
+          + '&category=' + encodeURIComponent(category))
         .then(r => r.json())
         .then(data => {
-            // 不存在 → 直接跳转到添加申请页
+            // 库中不存在 → 直接去提交添加申请
             if (!data.exists || !data.entries || !data.entries.length) {
-                window.location.href = `/collect/add?word=${encodeURIComponent(keyword)}`;
+                window.location.href = '/collect/add?word=' + encodeURIComponent(keyword);
                 return;
             }
-            let html = '';
 
+            let html = '';
             // 相近词条提示
             if (data.matches && data.matches.length) {
-                let list = '<div class="search-panel"><h2>相近词条</h2><p class="form-hint">以下词条包含您输入的内容：</p><ul class="entry-result-list">';
+                html += '<div class="cf-entry"><h3>相近词条</h3><ul>';
                 data.matches.forEach(m => {
-                    list += `<li class="entry-result-item"><span class="entry-word">${m.word}</span>
-                        <span class="ipa-text">${m.pinyin || ''}</span>
-                        <span class="entry-category-tag">${categoryLabel(m.category)}</span></li>`;
+                    html += '<li>' + m.word + '　' + (m.pinyin || '')
+                         + '　' + categoryLabel(m.category) + '</li>';
                 });
-                list += '</ul></div>';
-                html += list;
+                html += '</ul></div>';
             }
 
-            // 多音字：每个拼音条目渲染一个面板
-            data.entries.forEach(e => { html += entryPanelHtml(e); });
-            resultDiv.innerHTML = html;
-            data.entries.forEach(e => {
-                renderRecords(e.id, document.getElementById('recList' + e.id));
-            });
+            if (data.entries.length === 1) {
+                // 唯一命中：直接锁定
+                const e = data.entries[0];
+                html += '<div class="cf-entry">'
+                     +  '<h3>' + e.word + '　' + categoryLabel(e.category)
+                     +  '　拼音 ' + (e.pinyin || '—') + '</h3>'
+                     +  '<p>声母/韵母/声调：' + (e.shengmu || '—') + '/' + (e.yunmu || '—')
+                     +  '/' + (e.shengdiao || '—')
+                     +  '　上古音：' + (e.old_niu || '') + (e.old_yun || '') + '</p>'
+                     +  '<div id="cfRecords"></div>'
+                     +  '<div class="cf-record-actions">正在为 <strong id="cfTarget"></strong> 补充方言读音'
+                     +  '　<span id="cfMsg" class="cf-msg"></span>'
+                     +  '　<a href="/collect/modify/' + e.id + '">数据有问题 / 我要修改</a></div>'
+                     +  '</div>';
+                resultDiv.innerHTML = html;
+                selectTarget(e.id, e.word, e.pinyin);
+            } else {
+                // 同名多音字：让用户先选一个
+                html += '<div class="cf-entry"><h3>找到 ' + data.entries.length
+                     +  ' 个同名词条，请选择要补充读音的一个</h3><ul>';
+                data.entries.forEach(e => {
+                    html += '<li><label class="s-radio"><input type="radio" name="target_entry" value="'
+                         +  e.id + '" onchange="selectTarget(' + e.id + ', '
+                         +  JSON.stringify(e.word) + ', ' + JSON.stringify(e.pinyin || '') + ')">'
+                         +  '<span class="s-dot" aria-hidden="true"></span>'
+                         +  (e.pinyin || '—') + '　' + categoryLabel(e.category) + '</label></li>';
+                });
+                html += '</ul><div id="cfRecords"></div>'
+                     +  '<div class="cf-record-actions"><span id="cfMsg" class="cf-msg"></span></div></div>';
+                resultDiv.innerHTML = html;
+                targetEntryId = null;
+            }
         })
         .catch(err => {
-            resultDiv.innerHTML = '<p class="form-hint" style="color:red;">搜索失败，请重试。</p>';
+            resultDiv.innerHTML = '<div class="cf-entry">搜索失败，请重试。</div>';
             console.error('搜索出错：', err);
         });
 }
 
-// 类别切换时重新搜索；带关键词进入页面时自动搜索
-document.addEventListener('DOMContentLoaded', function() {
+/**
+ * 提交方言读音（POST /api/records）
+ * 注意：文件输入框必须叫 audio_file —— main.js 的录音结束回调会把
+ * MediaRecorder 录到的文件塞进 name="audio_file" 的 input 里。
+ */
+function submitRecord() {
+    if (!targetEntryId) {
+        alert('请先搜索并选择要补充读音的词条。');
+        return;
+    }
+    const region = document.getElementById('recRegion').value.trim();
+    if (!region) {
+        alert('请填写方言区/方言点名称。');
+        document.getElementById('recRegion').focus();
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('entry_id', targetEntryId);
+    formData.append('dialect_region', region);
+    formData.append('ipa_sheng', document.getElementById('recSheng').value.trim());
+    formData.append('ipa_yun', document.getElementById('recYun').value.trim());
+    formData.append('ipa_diao', document.getElementById('recDiao').value.trim());
+    formData.append('ipa', document.getElementById('recIpa').value.trim());
+    const fileInput = document.getElementById('recAudio');
+    if (fileInput && fileInput.files.length) {
+        formData.append('audio_file', fileInput.files[0]);
+    }
+
+    fetch('/api/records', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            showRecordMsg(data.message || (data.success ? '保存成功' : '保存失败'), data.success);
+            if (data.success) {
+                ['recRegion', 'recSheng', 'recYun', 'recDiao', 'recIpa'].forEach(id => {
+                    document.getElementById(id).value = '';
+                });
+                if (fileInput) fileInput.value = '';
+                renderRecords(targetEntryId, document.getElementById('cfRecords'));
+            }
+        })
+        .catch(err => showRecordMsg('提交失败：' + err.message, false));
+}
+
+// 类别切换时自动重搜；带关键词进入页面时自动搜索
+document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('input[name="collect_category"]').forEach(radio => {
-        radio.addEventListener('change', function() {
+        radio.addEventListener('change', function () {
             if (document.getElementById('collectKeyword').value.trim()) searchEntries();
         });
     });
+
+    // 录音计时器：main.js 切换 .recording 类，这里跟着显示/隐藏
+    const recBtn = document.getElementById('recBtn');
+    const timer = document.getElementById('recTimer');
+    if (recBtn && timer) {
+        new MutationObserver(function () {
+            timer.classList.toggle('is-on', recBtn.classList.contains('recording'));
+        }).observe(recBtn, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    // 初始：还没有目标词条，录入区锁住
+    setRecordEnabled(false);
+
+    // 「开始检索」与「搜索」是同一个动作；录音区的保存按钮单独提出来
+    const submitBtn = document.querySelector('.cf-submit');
+    if (submitBtn) {
+        submitBtn.onclick = function () {
+            // 已锁定词条 → 主按钮是「保存方言读音」；否则是「开始检索」
+            if (targetEntryId) {
+                submitRecord();
+            } else {
+                searchEntries();
+            }
+        };
+    }
+
     const kw = document.getElementById('collectKeyword').value.trim();
     if (kw) searchEntries();
 });

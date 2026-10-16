@@ -1,150 +1,165 @@
+<!--
+============================================================================
+edit_entry.html — 数据修正（搜索结果 / 编辑词条）
+============================================================================
+【UI 改版 2026-10-15】按 Figma 画板「数据修正——搜索结果」重做：
+  上卡片「编辑词条」320×82：词条内容 / 类型 / 拼音 → 声母韵母声调
+    → 中古音音韵地位（摄等呼调韵纽）→ 反切上字 / 反切下字
+  下卡片「方言记录（N条）」321×70：记录区自己滚动，每条记录含
+    方言区/方言点、声母韵母声调、国际音标 IPA、当前录音 + 选择文件、删除当前记录
+
+与设计稿的两处补充（后端字段不能丢）：
+  1. 「上古纽 / 上古韵」设计稿没画，但 _save_profile 那套保存会读它们，
+     缺了就清空，所以并到第一行右端的空位里。
+  2. 设计稿没画「保存修改」按钮，这里放在「编辑词条」标题行右端。
+尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 31 节）。
+============================================================================
+-->
 {% extends "base.html" %}
-{% block title %}编辑词条 - 方言调查软件{% endblock %}
+{% block title %}数据修正 · 编辑词条{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('correction') }}" class="header-btn header-btn--light">返回修正</a>
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">编辑词条</h1>
+{% set cat_labels = {'single_char': '单字', 'phrase': '短语', 'sentence': '句子', 'long_text': '长篇语料'} %}
 
-    <form method="POST" enctype="multipart/form-data" class="edit-form">
-        <!-- ================================================================
-        词条基本信息
-        ================================================================ -->
-        <div class="edit-section">
-            <h2 class="edit-section-title">词条信息</h2>
-            <div class="form-group">
-                <label for="word">词条内容</label>
-                <input type="text" id="word" name="word" value="{{ entry.word }}" required>
+<div class="er-page">
+    <h1 class="search-title">数据修正</h1>
+    <p class="cr-note">搜索词条并对其信息进行修改。此功能仅对管理员开放。</p>
+
+    <form method="POST" enctype="multipart/form-data" class="er-wrap">
+        <!-- ==================== 编辑词条 ==================== -->
+        <div class="er-card er-card--edit">
+            <div style="display:flex; align-items:center; gap:calc(4 * var(--u));">
+                <h2 class="er-title" style="flex:1 1 auto;">编辑词条</h2>
+                <button type="submit" class="er-save" style="margin-top:0;">保存修改</button>
             </div>
 
-            <div class="form-group">
-                <label>类别</label>
-                <input type="text" value="单字" class="form-input" disabled>
-            </div>
+            <div class="er-rows">
+                <!-- 第一行（网格 1·2·3 列）：词条内容 / 类型 / 拼音 -->
+                <span class="er-field" style="grid-column:1;">
+                    <label class="er-label" for="word">词条内容</label>
+                    <input class="er-input er-input--w" type="text" id="word" name="word"
+                           value="{{ entry.word }}" required>
+                </span>
+                <span class="er-field" style="grid-column:2;">
+                    <span class="er-label">类型</span>
+                    <input class="er-input er-input--m" type="text"
+                           value="{{ cat_labels.get(entry.category, '单字') }}" disabled>
+                </span>
+                <span class="er-field" style="grid-column:3;">
+                    <label class="er-label" for="pinyin">拼音</label>
+                    <input class="er-input er-input--m" type="text" id="pinyin" name="pinyin"
+                           value="{{ entry.pinyin or '' }}">
+                </span>
+                <!-- 设计稿没画「上古纽/上古韵」，但保存时会读、缺了会清空，
+                     所以按当前值随表单提交（要能编辑就挪到第四行右边空位） -->
+                <input type="hidden" name="old_niu" value="{{ entry.old_niu or '' }}">
+                <input type="hidden" name="old_yun" value="{{ entry.old_yun or '' }}">
 
-            <div class="form-group">
-                <label for="pinyin">拼音</label>
-                <input type="text" id="pinyin" name="pinyin"
-                       value="{{ entry.pinyin }}" placeholder="如：wǒ">
-            </div>
+                <!-- 第二行（网格 2·3·4 列）：声母 / 韵母 / 声调 —— 与上一行的类型·拼音对齐 -->
+                <span class="er-field" style="grid-column:2;">
+                    <label class="er-label" for="shengmu">声母</label>
+                    <input class="er-input er-input--m" type="text" id="shengmu" name="shengmu"
+                           value="{{ entry.shengmu or '' }}">
+                </span>
+                <span class="er-field" style="grid-column:3;">
+                    <label class="er-label" for="yunmu">韵母</label>
+                    <input class="er-input er-input--m" type="text" id="yunmu" name="yunmu"
+                           value="{{ entry.yunmu or '' }}">
+                </span>
+                <span class="er-field" style="grid-column:4;">
+                    <label class="er-label" for="shengdiao">声调</label>
+                    <input class="er-input er-input--m" type="text" id="shengdiao" name="shengdiao"
+                           value="{{ entry.shengdiao or '' }}">
+                </span>
 
-            <div class="form-row" style="display:flex; gap:8px;">
-                <div class="form-group" style="flex:1;">
-                    <label for="shengmu">声母</label>
-                    <input type="text" id="shengmu" name="shengmu"
-                           value="{{ entry.shengmu }}" placeholder="如：w">
+                <!-- 第三行：中古音音韵地位（摄/等/呼/调/韵/纽） -->
+                <div class="er-r3">
+                    <span class="er-label">中古音音韵地位</span>
+                    {% for name, label in [('mid_she', '摄'), ('mid_deng', '等'), ('mid_hu', '呼'),
+                                           ('mid_diao', '调'), ('mid_yun', '韵'), ('mid_niu', '纽')] %}
+                    <span class="er-field">
+                        <label class="er-label" for="{{ name }}">{{ label }}</label>
+                        <input class="er-input er-input--m" type="text" id="{{ name }}" name="{{ name }}"
+                               value="{{ entry|attr(name) or '' }}">
+                    </span>
+                    {% endfor %}
                 </div>
-                <div class="form-group" style="flex:1;">
-                    <label for="yunmu">韵母</label>
-                    <input type="text" id="yunmu" name="yunmu"
-                           value="{{ entry.yunmu }}" placeholder="如：o">
+
+                <!-- 第四行：反切上字 / 反切下字 -->
+                <div class="er-r4">
+                    <span class="er-field">
+                        <label class="er-label" for="fanqie_shang">反切上字</label>
+                        <input class="er-input er-input--m" type="text" id="fanqie_shang"
+                               name="fanqie_shang" value="{{ entry.fanqie_shang or '' }}">
+                    </span>
+                    <span class="er-field">
+                        <label class="er-label" for="fanqie_xia">反切下字</label>
+                        <input class="er-input er-input--m" type="text" id="fanqie_xia"
+                               name="fanqie_xia" value="{{ entry.fanqie_xia or '' }}">
+                    </span>
                 </div>
-                <div class="form-group" style="flex:1;">
-                    <label for="shengdiao">声调</label>
-                    <input type="text" id="shengdiao" name="shengdiao"
-                           value="{{ entry.shengdiao }}" placeholder="如：3">
-                </div>
-            </div>
-
-            <h3 style="margin-top:20px;">上古音音韵地位</h3>
-            <div class="form-row" style="display:flex; gap:8px;">
-                <div class="form-group" style="flex:1;"><label>纽（声纽）</label><input type="text" name="old_niu" value="{{ entry.old_niu }}" placeholder="如：见母"></div>
-                <div class="form-group" style="flex:1;"><label>韵（韵部）</label><input type="text" name="old_yun" value="{{ entry.old_yun }}" placeholder="如：之部"></div>
-            </div>
-
-            <h3 style="margin-top:20px;">中古音音韵地位</h3>
-            <div class="form-row" style="display:flex; gap:8px; flex-wrap:wrap;">
-                <div class="form-group" style="flex:1;min-width:60px;"><label>摄</label><input type="text" name="mid_she" value="{{ entry.mid_she }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>等</label><input type="text" name="mid_deng" value="{{ entry.mid_deng }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>呼</label><input type="text" name="mid_hu" value="{{ entry.mid_hu }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>调</label><input type="text" name="mid_diao" value="{{ entry.mid_diao }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>韵</label><input type="text" name="mid_yun" value="{{ entry.mid_yun }}"></div>
-                <div class="form-group" style="flex:1;min-width:60px;"><label>纽</label><input type="text" name="mid_niu" value="{{ entry.mid_niu }}"></div>
-            </div>
-
-            <h3 style="margin-top:20px;">反切</h3>
-            <div class="form-row" style="display:flex; gap:8px;">
-                <div class="form-group" style="flex:1;"><label>反切上字</label><input type="text" name="fanqie_shang" value="{{ entry.fanqie_shang }}" placeholder="如：居"></div>
-                <div class="form-group" style="flex:1;"><label>反切下字</label><input type="text" name="fanqie_xia" value="{{ entry.fanqie_xia }}" placeholder="如：六"></div>
             </div>
         </div>
 
-        <!-- ================================================================
-        方言记录
-        ================================================================ -->
-        <div class="edit-section">
-            <h2 class="edit-section-title">方言记录（{{ records|length }}条）</h2>
-            {% if records %}
+        <!-- ==================== 方言记录 ==================== -->
+        <div class="er-card er-card--rec">
+            <h2 class="er-title">方言记录（{{ records|length }}条）</h2>
+            <div class="er-reclist">
                 {% for rec in records %}
-                <div class="record-edit-card">
-                    <div class="record-edit-header">
-                        <span class="record-edit-label">记录 #{{ loop.index }}</span>
+                <div class="er-rec">
+                    <!-- 第一行：记录1 与「方言区/方言点」同一行（设计稿排布） -->
+                    <div class="er-recline">
+                        <span class="er-rectitle">记录{{ loop.index }}</span>
+                        <label class="er-label" for="rr{{ rec.id }}">方言区/方言点</label>
+                        <input class="er-input er-input--rec" type="text" id="rr{{ rec.id }}"
+                               name="record_{{ rec.id }}_dialect_region"
+                               value="{{ rec.dialect_region or '' }}">
                     </div>
 
-                    <div class="form-group">
-                        <label>方言区 / 方言点</label>
-                        <input type="text" name="record_{{ rec.id }}_dialect_region"
-                               value="{{ rec.dialect_region }}">
+                    <!-- 第二行：国际音标 IPA -->
+                    <div class="er-recline">
+                        <span class="er-rectitle"></span>
+                        <label class="er-label" for="ri{{ rec.id }}">国际音标IPA</label>
+                        <input class="er-input er-input--rec" type="text" id="ri{{ rec.id }}"
+                               name="record_{{ rec.id }}_ipa" value="{{ rec.ipa or '' }}">
                     </div>
 
-                    <div class="form-row" style="display:flex; gap:8px;">
-                        <div class="form-group" style="flex:1;">
-                            <label>声母</label>
-                            <input type="text" name="record_{{ rec.id }}_ipa_sheng"
-                                   value="{{ rec.ipa_sheng }}" placeholder="零声母填 ø">
-                        </div>
-                        <div class="form-group" style="flex:1;">
-                            <label>韵母</label>
-                            <input type="text" name="record_{{ rec.id }}_ipa_yun"
-                                   value="{{ rec.ipa_yun }}">
-                        </div>
-                        <div class="form-group" style="flex:1;">
-                            <label>声调</label>
-                            <input type="text" name="record_{{ rec.id }}_ipa_diao"
-                                   value="{{ rec.ipa_diao }}">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label>国际音标（IPA，完整）</label>
-                        <input type="text" name="record_{{ rec.id }}_ipa"
-                               value="{{ rec.ipa }}"
-                               placeholder="留空则按 声+韵+调 自动生成">
-                    </div>
-
-                    <div class="form-group">
-                        <label>替换录音（可选）</label>
-                        <input type="file" name="record_{{ rec.id }}_audio_file"
-                               accept="audio/*">
+                    <!-- 第三行：当前录音 + 选择文件 -->
+                    <div class="er-recline">
+                        <span class="er-rectitle"></span>
+                        <span class="er-label">当前录音</span>
                         {% if rec.audio_file %}
-                        <div class="current-audio">
-                            <span>当前录音：</span>
-                            <audio controls preload="none"
-                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
-                        </div>
+                        <audio controls preload="none" style="height:calc(8 * var(--u)); max-width:calc(75 * var(--u));"
+                               src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
+                        {% else %}
+                        <span class="er-input er-input--rec"
+                              style="display:inline-flex;align-items:center;color:var(--brown-mid);">无</span>
                         {% endif %}
+                        <label class="er-filebtn">
+                            选择文件
+                            <input type="file" name="record_{{ rec.id }}_audio_file" hidden>
+                        </label>
                     </div>
 
-                    <div class="record-edit-actions">
-                        <button type="submit"
-                                formaction="{{ url_for('delete_record', record_id=rec.id) }}"
-                                class="btn btn-sm btn-danger"
-                                onclick="return confirm('确定要删除「{{ rec.dialect_region }}」的这条方言记录吗？此操作不可撤销。')">
-                            删除此记录
-                        </button>
-                    </div>
+                    <!-- 设计稿记录行只有「方言区 / IPA / 当前录音」三行；
+                         声/韵/调后端要读，缺了会清空，所以按当前值隐藏提交 -->
+                    <input type="hidden" name="record_{{ rec.id }}_ipa_sheng" value="{{ rec.ipa_sheng or '' }}">
+                    <input type="hidden" name="record_{{ rec.id }}_ipa_yun" value="{{ rec.ipa_yun or '' }}">
+                    <input type="hidden" name="record_{{ rec.id }}_ipa_diao" value="{{ rec.ipa_diao or '' }}">
+
+                    <button type="submit" class="er-del"
+                            formaction="{{ url_for('delete_record', record_id=rec.id) }}"
+                            onclick="return confirm('确定删除这条方言记录？')">删除当前记录</button>
                 </div>
+                {% else %}
+                <p class="er-rec-title">该词条暂无方言记录。</p>
                 {% endfor %}
-            {% else %}
-                <p class="form-hint">该词条下暂无方言记录。</p>
-            {% endif %}
-        </div>
-
-        <!-- ================================================================
-        提交按钮
-        ================================================================ -->
-        <div class="form-actions">
-            <button type="submit" class="btn btn-primary">保存所有修改</button>
-            <a href="{{ url_for('entry_detail', entry_id=entry.id) }}" class="btn btn-outline">取消</a>
+            </div>
         </div>
     </form>
 </div>

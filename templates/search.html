@@ -1,403 +1,330 @@
 <!--
 ============================================================================
-search.html — 搜索主页面
+search.html — 方言数据查询（搜索主页）
 ============================================================================
-提供两种搜索模式供用户选择，是查询系统的入口。
+【UI 改版 2026-10-15】严格按 Figma 设计稿重做，对应四张画板：
+  · 「搜索页面——词条」      → mode=entry（词条搜索，默认态）
+  · 「搜索页面——IPA」       → mode=ipa（国际音标搜索）
+  · 「搜索页面——拼音」      → mode=pinyin（拼音搜索）
+  · 「搜索页面——同音字表」  → 独立路由 /search/homophone（见 search_homophone.html）
+
+页面结构（自上而下）：
+  1. 顶栏右侧「返回首页」按钮（覆盖 nav_actions 区块）
+  2. 页标题「方言数据查询」+ 4 个页签（片段 _search_tabs.html）
+  3. 当前页签对应的表单面板
+     词条：词条类型 + 搜索内容 + 方言区筛选 +「选择行政区」滚动气泡框
+     IPA ：国际音标输入 + IPA 键盘 + 匹配模式 + 搜索范围 + 提交
+     拼音：声母 / 韵母 + 规则提示 + 开始检索
+
+尺寸一律写成 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 23 节）。
+============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}查询 - 方言调查软件{% endblock %}
+
+{# 未知模式（如历史遗留的 mode=compare）回落到词条搜索，避免出现空面板。
+   放在顶层，content 与 extra_scripts 两个区块都能读到。 #}
+{% set mode = search_mode if search_mode in ('entry', 'ipa', 'pinyin', 'compare') else 'entry' %}
+
+{% block title %}方言数据查询 · 汉语方言采录展示平台{% endblock %}
+
+<!-- 顶栏右侧：设计稿为米色「返回首页」胶囊 -->
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">方言数据查询</h1>
+<div class="search-page">
+    <h1 class="search-title">方言数据查询</h1>
 
-    <!-- 搜索模式选择 -->
-    <div class="search-tabs">
-        <a href="{{ url_for('search', mode='entry', keyword=prev_keyword, category=prev_category) }}"
-           class="search-tab {% if search_mode == 'entry' %}active{% endif %}">
-            按词条搜索
-        </a>
-        {% if current_user.is_reviewer %}
-        <a href="{{ url_for('search', mode='ipa', keyword=prev_keyword, category=prev_category) }}"
-           class="search-tab {% if search_mode == 'ipa' %}active{% endif %}">
-            按国际音标搜索
-        </a>
-        {% endif %}
-        <a href="{{ url_for('search', mode='pinyin', keyword=prev_keyword, category=prev_category) }}"
-           class="search-tab {% if search_mode == 'pinyin' %}active{% endif %}">
-            按拼音搜索
-        </a>
-        {% if current_user.is_reviewer %}
-        <a href="{{ url_for('search_homophone') }}"
-           class="search-tab {% if search_mode == 'homophone' %}active{% endif %}">
-            同音字表
-        </a>
-        {% endif %}
-        <a href="{{ url_for('search', mode='compare') }}"
-           class="search-tab {% if search_mode == 'compare' %}active{% endif %}">
-            声母对比表
-        </a>
-    </div>
+    {# 页签高亮跟随“实际渲染的面板”，避免 mode=homophone 之类的手填参数
+       出现“页签高亮同音字表、内容却是词条搜索”的错位 #}
+    {% set search_mode = mode %}
+    {% include "_search_tabs.html" %}
 
-    <!-- 当前查询区域提示（仅词条搜索模式显示：行政区只对词条搜索的方言过滤生效） -->
-    {% if region_info and search_mode == 'entry' %}
-    <div class="search-panel" style="border-left: 4px solid #1976d2; margin-bottom:14px;">
-        <h2 style="margin:0 0 6px; font-size:1.05rem;">
-            当前查询区域：{{ region_info.region }}
-            <span style="color:var(--text-secondary);">--</span>
-            <span style="color:#1976d2;">{{ region_info.dialect }}</span>
-        </h2>
-        <p class="form-hint" style="margin:0;">
-            方言种类：<strong>{{ region_info.type }}</strong>
-            （仅展示该方言的读音数据；想换行政区可在下方气泡直接点选）
-            <a href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}"
-               class="btn btn-sm btn-outline" style="margin-left:10px;">清除所选行政区</a>
-        </p>
-    </div>
-    {% endif %}
-
-    {% if search_mode == 'compare' %}
+    {% if mode == 'entry' %}
     <!-- ================================================================
-    模式五：声母对比表 —— 先选择方言地区，再展示古今声母对比表
-    行政区列表沿用「按词条搜索」里的行政区（dialect_region_map.json），
-    已有方言记音数据的可点击进入；未录入的点击后提示"暂无信息"。
+    画板「搜索页面——词条」
+    词条类型 → 搜索内容 → 方言区筛选 → 选择行政区（滚动气泡）
+    两行输入各自带「搜索」按钮，共用同一个表单
+    ================================================================ -->
+    <form class="s-panel s-panel--entry" action="{{ url_for('search_entry') }}" method="GET">
+        <!-- 行政区：点气泡后写入该隐藏字段，随表单一起提交 -->
+        <input type="hidden" name="region" id="region_input" value="{{ prev_region }}">
+        <input type="hidden" name="page" value="1">
+
+        <!-- 词条类型（全部 / 单字 / 短语 / 句子 / 长篇语料） -->
+        <div class="s-optrow">
+            <span class="s-label">词条类型</span>
+            <div class="s-optrow-items">
+                {% for value, text in [
+                    ('', '全部'), ('single_char', '单字'), ('phrase', '短语'),
+                    ('sentence', '句子'), ('long_text', '长篇语料')
+                ] %}
+                <label class="s-radio">
+                    <input type="radio" name="category" value="{{ value }}"
+                           {% if prev_category == value %}checked{% endif %}>
+                    <span class="s-dot" aria-hidden="true"></span>{{ text }}
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- 第一行：搜索内容 -->
+        <div class="s-inputrow">
+            <label class="s-field">
+                <span class="s-icon" aria-hidden="true"></span>
+                <input class="s-input" type="text" name="keyword" value="{{ prev_keyword }}"
+                       placeholder="输入搜索内容：单字、短语、句子或篇名"
+                       aria-label="搜索内容">
+            </label>
+            <button type="submit" class="s-btn-inline">搜索</button>
+        </div>
+
+        <!-- 第二行：按方言区筛选（可选） -->
+        <div class="s-inputrow">
+            <label class="s-field">
+                <span class="s-icon" aria-hidden="true"></span>
+                <input class="s-input" type="text" name="dialect"
+                       placeholder="按方言区筛选（可选）：如北京官话……"
+                       aria-label="按方言区筛选">
+            </label>
+            <button type="submit" class="s-btn-inline">搜索</button>
+        </div>
+
+        <!-- 选择行政区（可选）：框内气泡可滚动，点选后点搜索生效 -->
+        <div class="s-regionbox">
+            <div class="s-regionbox-head">
+                <span class="s-label">选择行政区（可选）</span>
+                <span class="s-hint-mini">选择后点击搜索</span>
+                {% if prev_region %}
+                <!-- 已选行政区时给出清除入口：/search/clear-region 会清掉 session 记忆 -->
+                <a class="s-hint-mini s-clear"
+                   href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}">清除「{{ prev_region }}」</a>
+                {% endif %}
+            </div>
+            <div class="s-regionbox-body" id="regionChips">
+                {% for item in region_map %}
+                <button type="button"
+                        class="s-chip{% if prev_region == item.region %} is-on{% endif %}"
+                        data-region="{{ item.region }}"
+                        title="对应方言：{{ item.dialect }}">{{ item.region }}</button>
+                {% endfor %}
+            </div>
+        </div>
+    </form>
+
+    <script>
+    /**
+     * 行政区气泡点选：
+     *   点一个气泡 → 写入隐藏字段 region_input（表单提交时带上）
+     *              → 高亮该气泡、取消其它气泡的高亮
+     *   再点一次同一个气泡 = 取消选择（恢复“不限定行政区”）
+     */
+    (function () {
+        var box = document.getElementById('regionChips');
+        var hidden = document.getElementById('region_input');
+        if (!box || !hidden) return;
+
+        box.addEventListener('click', function (event) {
+            var chip = event.target.closest('.s-chip');
+            if (!chip) return;
+
+            var region = chip.getAttribute('data-region');
+            var already = chip.classList.contains('is-on');
+
+            // 先清空全部高亮，再按需点亮
+            box.querySelectorAll('.s-chip').forEach(function (el) {
+                el.classList.remove('is-on');
+            });
+
+            if (already) {
+                hidden.value = '';           // 再点一次 = 取消选择
+            } else {
+                chip.classList.add('is-on');
+                hidden.value = region;
+            }
+        });
+    })();
+    </script>
+
+    {% elif mode == 'ipa' %}
+    <!-- ================================================================
+    画板「搜索页面——IPA」
+    国际音标输入 + IPA 键盘 → 匹配模式 → 搜索范围 →「点击搜索同音字」
+    「指定方言区检索」选中后才展开方言区多选列表（数据来自 /api/regions）
+    ================================================================ -->
+    <form class="s-panel s-panel--ipa" action="{{ url_for('search_ipa') }}" method="GET">
+        <div class="s-inputrow">
+            <label class="s-field">
+                <span class="s-icon" aria-hidden="true"></span>
+                <input class="s-input" type="text" id="ipaKeyword" name="ipa"
+                       placeholder="输入国际音标" aria-label="国际音标">
+            </label>
+            <!-- IPA 键盘：面板由 static/js/ipa_keyboard.js 生成 -->
+            <button type="button" class="s-btn-inline s-btn-inline--tight"
+                    onclick="toggleIpaKeyboard()">IPA键盘</button>
+        </div>
+        <!-- IPA 键盘面板（默认隐藏） -->
+        <div id="ipaKeyboard" class="ipa-keyboard" style="display:none;"></div>
+
+        <!-- 匹配模式 -->
+        <div class="s-optrow s-optrow--wide">
+            <span class="s-label">匹配模式</span>
+            <div class="s-optrow-items">
+                <label class="s-radio">
+                    <input type="radio" name="match_mode" value="fuzzy" checked>
+                    <span class="s-dot" aria-hidden="true"></span>模糊匹配
+                </label>
+                <label class="s-radio">
+                    <input type="radio" name="match_mode" value="exact">
+                    <span class="s-dot" aria-hidden="true"></span>精准匹配
+                </label>
+            </div>
+        </div>
+
+        <!-- 搜索范围 -->
+        <div class="s-optrow s-optrow--wide">
+            <span class="s-label">搜索范围</span>
+            <div class="s-optrow-items">
+                <label class="s-radio">
+                    <input type="radio" name="scope" value="cross" checked
+                           onchange="toggleIpaRegionBox(false)">
+                    <span class="s-dot" aria-hidden="true"></span>跨方言区检索
+                </label>
+                <label class="s-radio">
+                    <input type="radio" name="scope" value="same_region"
+                           onchange="toggleIpaRegionBox(true)">
+                    <span class="s-dot" aria-hidden="true"></span>指定方言区检索
+                </label>
+            </div>
+        </div>
+
+        <!-- 方言区多选（默认隐藏，选了「指定方言区检索」才展开） -->
+        <div class="s-regionbox s-regionbox--auto" id="regionSelect" style="display:none;">
+            <div class="s-regionbox-head">
+                <span class="s-label">选择方言区（可多选）</span>
+            </div>
+            <div class="s-regionbox-body" id="regionCheckboxes">
+                <p class="s-hint-mini">加载中…</p>
+            </div>
+        </div>
+
+        <div class="s-submitrow">
+            <button type="submit" class="s-btn-cta">点击搜索同音字</button>
+        </div>
+    </form>
+
+    {% elif mode == 'pinyin' %}
+    <!-- ================================================================
+    画板「搜索页面——拼音」
+    声母 + 韵母 →「开始检索」，下方为拼音规则提示
+    ================================================================ -->
+    <form class="s-panel s-panel--pinyin" action="{{ url_for('search_pinyin') }}" method="GET">
+        <div class="s-fieldcol">
+            <label class="s-fieldlabel" for="shengmu">声母</label>
+            <input class="s-input--plain" type="text" id="shengmu" name="shengmu"
+                   placeholder="输入声母，如w、t" required>
+        </div>
+
+        <div class="s-fieldcol">
+            <label class="s-fieldlabel" for="yunmu">韵母</label>
+            <input class="s-input--plain" type="text" id="yunmu" name="yunmu"
+                   placeholder="输入韵母，如o、ian、 üe（ ü 可用 v 代替）" required>
+        </div>
+
+        <p class="s-note">
+            提示：<br>
+            三拼音节的介母已并入韵母，如“天 tiān”填 声母 t + 韵母 ian；<br>
+            ü 打不出来可用 v 代替（如“女”填 声母 n + 韵母 v）；<br>
+            例：声母 w + 韵母 o → wō / wó / wǒ / wò 四个声调的字。
+        </p>
+
+        <div class="s-submitrow">
+            <button type="submit" class="s-btn-cta s-btn-cta--sm">开始检索</button>
+        </div>
+    </form>
+
+    {% elif mode == 'compare' %}
+    <!-- ================================================================
+    声母对比表：新版四页签设计稿未收录入口，这里保留原功能，
+    套用同一套外壳，点击行政区进入 /mid-compare/<行政区>
     ================================================================ -->
     {% set ns = namespace(has=0) %}
     {% for item in region_map %}{% if item.region in ipa_regions %}{% set ns.has = ns.has + 1 %}{% endif %}{% endfor %}
-    <div class="search-panel">
-        <h2 style="margin:0 0 8px; font-size:1.05rem;">请选择方言地区</h2>
-        <p class="form-hint" style="margin:0 0 12px;">
-            行政区与「按词条搜索」一致，共 {{ region_map|length }} 个；
-            其中 <strong style="color:#1a73e8;">{{ ns.has }}</strong> 个已有方言记音数据（可查看对比表），
-            其余点进去会提示「暂无信息」。
+    <div class="s-panel">
+        <p class="s-note" style="margin-top:0;">
+            古今声母对比表：行政区共 {{ region_map|length }} 个，
+            其中 <strong>{{ ns.has }}</strong> 个已有方言记音数据（可查看对比表）。
         </p>
-        <div class="sm-chip-wrap">
-            {% for item in region_map %}
-                {% if item.region in ipa_regions %}
-                <a class="sm-chip sm-chip-on"
+        <div class="s-regionbox">
+            <div class="s-regionbox-body">
+                {% for item in region_map %}
+                <a class="s-chip{% if item.region in ipa_regions %} is-on{% endif %}"
                    href="{{ url_for('mid_compare', region=item.region) }}"
-                   title="方言归属：{{ item.dialect }}">{{ item.region }}</a>
-                {% else %}
-                <a class="sm-chip sm-chip-off"
-                   href="{{ url_for('mid_compare', region=item.region) }}"
-                   title="方言归属：{{ item.dialect }}（暂无方言记音数据）">{{ item.region }}</a>
-                {% endif %}
-            {% endfor %}
+                   title="方言归属：{{ item.dialect }}{% if item.region not in ipa_regions %}（暂无方言记音数据）{% endif %}">{{ item.region }}</a>
+                {% endfor %}
+            </div>
         </div>
     </div>
-    {% endif %}
-
-    {% if search_mode == 'entry' %}
-    <!-- ================================================================
-    模式一：条目搜索
-    已通过选区页选择了行政区，这里展示当前区域并提供"重新选择"入口
-    ================================================================ -->
-    <div class="search-panel">
-        <form action="{{ url_for('search_entry') }}" method="GET" class="search-form">
-
-            <!-- 类别选择 -->
-            <div class="form-group">
-                <label class="form-label">选择词条类别</label>
-                <div class="radio-group">
-                    <label class="radio-item">
-                        <input type="radio" name="category" value=""
-                               {% if not prev_category %}checked{% endif %}> 全部
-                    </label>
-                    <label class="radio-item">
-                        <input type="radio" name="category" value="single_char"
-                               {% if prev_category == 'single_char' %}checked{% endif %}> 单字
-                    </label>
-                    <label class="radio-item">
-                        <input type="radio" name="category" value="phrase"
-                               {% if prev_category == 'phrase' %}checked{% endif %}> 短语
-                    </label>
-                    <label class="radio-item">
-                        <input type="radio" name="category" value="sentence"
-                               {% if prev_category == 'sentence' %}checked{% endif %}> 句子
-                    </label>
-                    <label class="radio-item">
-                        <input type="radio" name="category" value="long_text"
-                               {% if prev_category == 'long_text' %}checked{% endif %}> 长篇语料
-                    </label>
-                </div>
-            </div>
-
-            <!-- 搜索输入 -->
-            <div class="form-group">
-                <label for="keyword" class="form-label">输入要搜索的内容</label>
-                <div class="search-input-row">
-                    <input type="text" id="keyword" name="keyword" class="form-input"
-                           placeholder="输入单字、词语、句子或篇名..."
-                           value="{{ prev_keyword }}">
-                    <button type="submit" class="btn btn-primary">搜索</button>
-                </div>
-            </div>
-
-            <!-- 方言区筛选（可选，兼容旧参数） -->
-            <div class="form-group">
-                <label for="dialect" class="form-label">按方言区筛选（可选）</label>
-                <input type="text" id="dialect" name="dialect" class="form-input"
-                       placeholder="如：北京官话、粤语-广州话...">
-            </div>
-
-            <!-- 按行政区筛选（点选气泡后点搜索生效，即时可选） -->
-            <div class="form-group">
-                <label class="form-label">按行政区筛选（点选下方气泡后点搜索）</label>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
-                    {% for item in region_map %}
-                    <a href="javascript:void(0)"
-                       class="region-chip {% if prev_region == item.region %}active{% endif %}"
-                       data-region="{{ item.region }}"
-                       onclick="selectRegion(this)"
-                       title="对应方言：{{ item.dialect }}">
-                        {{ item.region }}
-                    </a>
-                    {% endfor %}
-                </div>
-                <input type="hidden" name="region" id="region_input" value="{{ prev_region }}">
-                {% if prev_region %}
-                <a href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}"
-                   class="form-hint"
-                   style="display:inline-block; margin-top:6px; color:#1976d2; text-decoration:underline;">
-                    清除所选行政区
-                </a>
-                {% endif %}
-            </div>
-        </form>
-    </div>
-    <script>
-    /**
-     * 选中一个行政区气泡 → 写入隐藏字段 + 高亮
-     * 表单提交时 region 会作为 URL 参数传给 /search/entry，按该区方言过滤
-     */
-    function selectRegion(el) {
-        var region = el.getAttribute('data-region');
-        document.getElementById('region_input').value = region;
-        document.querySelectorAll('.region-chip').forEach(function(c){ c.classList.remove('active'); });
-        el.classList.add('active');
-    }
-    /**
-     * 页面加载时根据 hidden 初始值回显 active 气泡
-     */
-    document.addEventListener('DOMContentLoaded', function() {
-        var hidden = document.getElementById('region_input');
-        if (!hidden || !hidden.value) return;
-        document.querySelectorAll('.region-chip').forEach(function(c){
-            if (c.getAttribute('data-region') === hidden.value) c.classList.add('active');
-        });
-    });
-    </script>
-
-    {% elif search_mode == 'ipa' and current_user.is_reviewer %}
-    <!-- ================================================================
-    模式二：国际音标搜索（仅语料贡献人可见）
-    用于研究同音字：输入一个国际音标，找出所有读这个音的字
-    ================================================================ -->
-    <div class="search-panel">
-        <form action="{{ url_for('search_ipa') }}" method="GET" class="search-form">
-            <!-- IPA 输入区域 -->
-            <div class="form-group">
-                <label class="form-label">输入国际音标</label>
-                <div class="ipa-input-row">
-                    <input type="text" id="ipaKeyword" name="ipa" class="form-input"
-                           placeholder="如：i⁵⁵、aŋ、ɕi...">
-                    <!--
-                    IPA 键盘按钮：点击后弹出 IPA 符号选择面板
-                    这个面板用 JavaScript 实现，定义在 ipa_keyboard.js 中
-                    -->
-                    <button type="button" class="btn btn-outline" onclick="toggleIpaKeyboard()">
-                        IPA键盘
-                    </button>
-                </div>
-                <!-- IPA 键盘面板（默认隐藏） -->
-                <div id="ipaKeyboard" class="ipa-keyboard" style="display:none;"></div>
-            </div>
-
-            <!-- 匹配模式 -->
-            <div class="form-group">
-                <label class="form-label">匹配模式</label>
-                <div class="radio-group">
-                    <label class="radio-item">
-                        <input type="radio" name="match_mode" value="fuzzy" checked> 模糊匹配
-                    </label>
-                    <label class="radio-item">
-                        <input type="radio" name="match_mode" value="exact"> 精准匹配
-                    </label>
-                </div>
-            </div>
-
-            <!-- 搜索范围 -->
-            <div class="form-group">
-                <label class="form-label">搜索范围</label>
-                <div class="radio-group">
-                    <label class="radio-item">
-                        <input type="radio" name="scope" value="cross" checked
-                               onchange="document.getElementById('regionSelect').style.display='none'">
-                        跨方言区检索
-                    </label>
-                    <label class="radio-item">
-                        <input type="radio" name="scope" value="same_region"
-                               onchange="document.getElementById('regionSelect').style.display='block'">
-                        指定方言区检索
-                    </label>
-                </div>
-            </div>
-
-            <!-- 方言区选择（默认隐藏，选了"指定方言区"后才显示） -->
-            <div id="regionSelect" class="form-group" style="display:none;">
-                <label class="form-label">选择方言区（可多选）</label>
-                <div class="checkbox-group" id="regionCheckboxes">
-                    <!-- 方言区列表通过 JS 动态加载 -->
-                    <p class="form-hint">加载中...</p>
-                </div>
-            </div>
-
-            <button type="submit" class="btn btn-primary btn-block">搜索同音字</button>
-        </form>
-    </div>
-
-    {% elif search_mode == 'pinyin' %}
-    <!-- ================================================================
-    模式三：按拼音检索
-    输入声母 + 韵母，展示该声韵组合四个声调的所有字（按声调排列）
-    ================================================================ -->
-    <div class="search-panel">
-        <form action="{{ url_for('search_pinyin') }}" method="GET" class="search-form">
-            <div class="form-row" style="display:flex; gap:8px;">
-                <div class="form-group" style="flex:1;">
-                    <label for="shengmu" class="form-label">声母 *</label>
-                    <input type="text" id="shengmu" name="shengmu" class="form-input"
-                           placeholder="如：w、t" required>
-                </div>
-                <div class="form-group" style="flex:1;">
-                    <label for="yunmu" class="form-label">韵母 *
-                        <button type="button" class="btn btn-outline btn-sm"
-                                style="padding:1px 8px; font-size:0.8em; margin-left:6px;"
-                                onclick="toggleUmlautPanel()">ü 韵母</button>
-                    </label>
-                    <input type="text" id="yunmu" name="yunmu" class="form-input"
-                           placeholder="如：o、ian、üe（ü 可用 v 代替）" required>
-                    <!-- 带 ü 的特殊韵母快捷面板 -->
-                    <div id="umlautPanel" style="display:none; margin-top:6px;">
-                        {% for uy in ['ü','üe','üan','ün','üi','uan','uang','ian','iong','iang'] %}
-                        <button type="button" class="btn btn-sm btn-outline" style="margin:2px;"
-                                onclick="document.getElementById('yunmu').value='{{ uy }}'">{{ uy }}</button>
-                        {% endfor %}
-                    </div>
-                </div>
-            </div>
-            <p class="form-hint">
-                提示：① 三拼音节的介母已并入韵母，如"天 tiān"填 声母 t + 韵母 ian；
-                ② ü 打不出来可用 v 代替（如"女"填 声母 n + 韵母 v 或点上方"ü 韵母"快捷按钮）；
-                ③ 例：声母 w + 韵母 o → wō / wó / wǒ / wò 四个声调的字。
-            </p>
-            <button type="submit" class="btn btn-primary btn-block">按拼音检索</button>
-        </form>
-    </div>
-    <script>
-    function toggleUmlautPanel() {
-        const panel = document.getElementById('umlautPanel');
-        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-    }
-    </script>
     {% endif %}
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
-<!-- 行政区筛选气泡样式（搜索页红框位置的气泡） -->
-<style>
-.region-chip {
-    display: inline-block;
-    padding: 8px 16px;
-    border: 1px solid var(--border, #d0d0d0);
-    border-radius: 999px;
-    background: var(--bg, #fff);
-    color: var(--text, #333);
-    font-size: 0.95em;
-    cursor: pointer;
-    text-decoration: none;
-    transition: all 0.15s;
-    line-height: 1.4;
-    text-align: center;
-    word-break: keep-all;
-}
-.region-chip:hover {
-    border-color: #1976d2;
-    color: #fff;
-    background: #1976d2;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 6px rgba(25, 118, 210, 0.3);
-}
-.region-chip.active {
-    border-color: #1976d2;
-    background: #1976d2;
-    color: #fff;
-    font-weight: bold;
-}
-</style>
-<!--
-  IPA 键盘功能在 ipa_keyboard.js 中定义，
-  方言区列表通过 AJAX 动态获取。
--->
+{% if mode == 'ipa' %}
+<!-- IPA 键盘面板（共用 static/js/ipa_keyboard.js） -->
 <script src="{{ url_for('static', filename='js/ipa_keyboard.js') }}"></script>
 <script>
 /**
- * 动态加载方言区复选框列表（国际音标搜索"指定方言区"用）
- *
- * 原理：
- *   页面加载完成后，通过 fetch() 向后端 /api/regions 发送请求，
- *   获取所有已审核的方言区名称，然后动态生成复选框。
- *   这样方言区列表始终和数据库同步，不需要手动维护。
- *
- * fetch() 是现代浏览器内置的 HTTP 请求方法，
- * 比老式的 XMLHttpRequest 更简洁。
+ * 「指定方言区检索」开关：切换方言区多选框的显示
  */
-document.addEventListener('DOMContentLoaded', function() {
+function toggleIpaRegionBox(show) {
+    var box = document.getElementById('regionSelect');
+    if (!box) return;
+    box.style.display = show ? 'flex' : 'none';
+    if (show && !box.dataset.loaded) {
+        loadIpaRegions();
+    }
+}
+
+/**
+ * 动态加载方言区复选框列表
+ * 通过 fetch() 向后端 /api/regions 取已审核的方言区，避免手工维护列表。
+ */
+function loadIpaRegions() {
     var container = document.getElementById('regionCheckboxes');
     if (!container) return;
 
     fetch('/api/regions')
-        .then(function(response) {
-            // response.json() 把服务器返回的 JSON 字符串转为 JavaScript 对象
-            return response.json();
-        })
-        .then(function(regions) {
-            if (regions.length === 0) {
-                container.innerHTML = '<p class="form-hint">暂无已审核的方言数据</p>';
+        .then(function (response) { return response.json(); })
+        .then(function (regions) {
+            if (!regions.length) {
+                container.innerHTML = '<p class="s-hint-mini">暂无已审核的方言数据</p>';
                 return;
             }
             var html = '';
-            regions.forEach(function(region) {
-                // escapeHtml 防止方言区名称中的特殊字符破坏 HTML
-                html += '<label class="radio-item" style="margin-bottom:4px;">';
+            regions.forEach(function (region) {
+                html += '<label class="s-radio s-chip" style="cursor:pointer;">';
                 html += '<input type="checkbox" name="regions" value="' +
-                        escapeHtml(region) + '"> ';
-                html += escapeHtml(region);
+                        escapeHtml(region) + '">' + escapeHtml(region);
                 html += '</label>';
             });
             container.innerHTML = html;
+            container.closest('.s-regionbox').dataset.loaded = '1';
         })
-        .catch(function(error) {
-            container.innerHTML =
-                '<p class="form-hint" style="color:var(--danger);">加载失败，请刷新重试</p>';
+        .catch(function (error) {
+            container.innerHTML = '<p class="s-hint-mini">加载失败，请刷新重试</p>';
             console.error('加载方言区列表失败：', error);
         });
-});
+}
 
 /**
- * 对 HTML 敏感字符进行转义（防止 XSS 攻击）
- * 与 ipa_keyboard.js 中的同名函数功能一致
+ * HTML 敏感字符转义（防止 XSS）
  */
 function escapeHtml(text) {
-    var map = {
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#039;'
-    };
-    return text.replace(/[&<>"']/g, function(char) { return map[char]; });
+    var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+    return text.replace(/[&<>"']/g, function (char) { return map[char]; });
 }
 </script>
+{% endif %}
 {% endblock %}

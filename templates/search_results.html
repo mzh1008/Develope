@@ -1,352 +1,265 @@
 <!--
 ============================================================================
-search_results.html — 条目搜索结果页
+search_results.html — 词条搜索结果页
+============================================================================
+【UI 改版 2026-10-15】按 Figma 画板「搜索结果」重做，结构：
+  1. 顶栏右侧「返回搜索」（覆盖 nav_actions 区块）
+  2. 页标题「方言数据查询结果」（与搜索页同一套标题样式）
+  3. 一块 367×150 的结果框，框内自带滚动轴，自上而下：
+       · 摘要行：搜索"词" | 类别 | 共 N 条（右端挂分页 + 导出）
+       · 词条概要行：32×32 大字卡 + 类型/「我要修改」+ 声母韵母声调
+                     + 上古音 / 反切上字 / 中古音 / 反切下字 四片
+       · 方言点分组条（两列）：点标题展开该方言点的读音记录
+       · 记录行：声：… 韵：… 调：… IPA：… + 精简播放器
+  短语 / 句子 / 长篇语料沿用同一套外壳，只替换概要行内容。
+  尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 24 节）。
 ============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}搜索结果 - 方言调查软件{% endblock %}
+{% block title %}方言数据查询结果 · 汉语方言采录展示平台{% endblock %}
+
+<!-- 顶栏右侧：设计稿为米色「返回搜索」胶囊 -->
+{% block nav_actions %}
+<a href="{{ url_for('search', mode='entry', keyword=keyword, category=category) }}"
+   class="header-btn header-btn--light">返回搜索</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-        <h1 class="page-title" style="margin:0;">搜索结果</h1>
-        <a href="{{ url_for('search', mode='entry', keyword=keyword, category=category) }}"
-           class="btn btn-outline btn-sm" style="margin-top:4px;">
-            &larr; 返回搜索
-        </a>
-    </div>
-    <p class="form-hint">
-        搜索"<strong>{{ keyword }}</strong>"
-        {% if category %} | 类别：
-            {% if category == 'single_char' %}单字
-            {% elif category == 'phrase' %}短语
-            {% elif category == 'sentence' %}句子
-            {% elif category == 'long_text' %}长篇语料
+{% set cat_labels = {'single_char': '单字', 'phrase': '短语', 'sentence': '句子', 'long_text': '长篇语料'} %}
+{% set export_qs = {'keyword': keyword, 'category': category,
+                    'region': region_info.region if region_info else ''} %}
+
+<div class="search-page">
+    <h1 class="search-title">方言数据查询结果</h1>
+
+    <div class="sr-frame">
+        <!-- ---------- 摘要行 + 分页/导出 ---------- -->
+        <div class="sr-topbar">
+            <p class="sr-summary">
+                搜索"<strong>{{ keyword }}</strong>"
+                {% if category %}
+                | 类别：{{ cat_labels.get(category, category) }}
+                {% else %}
+                | 类别：全部（单字/短语/句子/长篇语料）
+                {% endif %}
+                | 共 <strong>{{ total }}</strong> 条
+                {% if region_info %}
+                | 行政区：{{ region_info.region }}
+                {% endif %}
+            </p>
+            {% if results %}
+            <div class="sr-tools">
+                <a href="{{ url_for('export_csv', **export_qs) }}">导出 CSV</a>
+                <a href="{{ url_for('export_pdf', **export_qs) }}">导出 PDF</a>
+                {% if pages > 1 %}
+                {% if has_prev %}
+                <a href="{{ url_for('search_entry', page=page-1, **export_qs) }}">上一页</a>
+                {% endif %}
+                <span class="sr-page-info">{{ page }} / {{ pages }}</span>
+                {% if has_next %}
+                <a href="{{ url_for('search_entry', page=page+1, **export_qs) }}">下一页</a>
+                {% endif %}
+                {% endif %}
+            </div>
             {% endif %}
-        {% else %} | 类别：全部（单字/短语/句子/长篇语料）{% endif %}
-        | 共 <strong>{{ total }}</strong> 条
-    </p>
+        </div>
 
-    {% if region_info %}
-    <!-- 行政区-方言 展示卡 -->
-    <div class="search-panel" style="border-left: 4px solid #1976d2; margin-bottom: 14px;">
-        <h2 style="margin:0 0 6px; font-size:1.05rem;">
-            查询区域：{{ region_info.region }} <span style="color:var(--text-secondary);">--</span>
-            <span style="color:#1976d2;">{{ region_info.dialect }}</span>
-        </h2>
-        <p class="form-hint" style="margin:0;">
-            方言种类：<strong>{{ region_info.type }}</strong>
-            （仅展示该方言的读音数据）
-        </p>
-    </div>
-    {% endif %}
-
-    {% if results %}
+        {% if results %}
         {% for item in results %}
 
         {% if item.type == 'phrase' %}
-        <!-- ==================== 短语结果 ==================== -->
-        <div class="result-card">
-            <div class="result-header">
-                <span class="result-word">{{ item.phrase.word }}</span>
-                <span class="entry-category-tag">短语</span>
-                {% if current_user.is_reviewer %}
-                <a href="{{ url_for('edit_phrase', phrase_id=item.phrase.id) }}"
-                   class="btn btn-sm btn-outline" style="margin-left:8px;">编辑短语</a>
-                {% endif %}
-                <div class="entry-phonology">
-                    <span class="phonology-item"><strong>拼音：</strong>{{ item.phrase.pinyin or '-' }}</span>
-                    <span class="phonology-item"><strong>变调拼音：</strong>{{ item.phrase.pinyin_trans or '-' }}</span>
+        <!-- ==================== 短语 ==================== -->
+        <div class="sr-item">
+            <div class="sr-summary-row">
+                <div class="sr-word-card">
+                    {% if item.phrase.pinyin %}
+                    <span class="sr-word-pinyin">{{ item.phrase.pinyin }}</span>
+                    {% endif %}
+                    <span class="sr-word">{{ item.phrase.word }}</span>
+                </div>
+                <div class="sr-word-meta">
+                    <span class="sr-type">短 语</span>
+                    {% if current_user.is_reviewer %}
+                    <a class="sr-fix" href="{{ url_for('edit_phrase', phrase_id=item.phrase.id) }}">编辑<br>短语</a>
+                    {% endif %}
+                </div>
+                <div class="sr-phon">
+                    <span>拼音：{{ item.phrase.pinyin or '—' }}</span>
+                    <span>变调：{{ item.phrase.pinyin_trans or '—' }}</span>
+                </div>
+                <div class="sr-chips">
+                    <span class="sr-chip">短语暂无方言读音关联</span>
                 </div>
             </div>
-            {% if item.phrase.updated_by_name %}
-            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
-                最后修改：{{ item.phrase.updated_by_name }}{% if item.phrase.updated_at %}（{{ item.phrase.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
-            </p>
-            {% endif %}
-            <p class="form-hint">短语暂无方言读音关联</p>
         </div>
 
         {% elif item.type == 'sentence' %}
-        <!-- ==================== 句子结果 ==================== -->
-        <div class="result-card">
-            <div class="result-header">
-                <span class="result-word">{{ item.sentence.word }}</span>
-                <span class="entry-category-tag">句子</span>
+        <!-- ==================== 句子 ==================== -->
+        <div class="sr-item">
+            <div class="sr-summary-row">
+                <div class="sr-word-card">
+                    <span class="sr-word">{{ item.sentence.word }}</span>
+                </div>
+                <div class="sr-word-meta">
+                    <span class="sr-type">句 子</span>
+                </div>
+                <div class="sr-phon">
+                    <span>句子暂无方言读音关联</span>
+                </div>
             </div>
-            {% if item.sentence.updated_by_name %}
-            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
-                最后修改：{{ item.sentence.updated_by_name }}{% if item.sentence.updated_at %}（{{ item.sentence.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
-            </p>
-            {% endif %}
-            <p class="form-hint">句子暂无方言读音关联</p>
         </div>
 
         {% elif item.type == 'passage' %}
-        <!-- ==================== 长篇语料结果（默认折叠，点按钮展开） ==================== -->
-        <div class="result-card">
-            <div class="result-header">
-                <span class="result-word">{{ item.passage.topic }}</span>
-                <span class="entry-category-tag">长篇语料</span>
-                <button type="button" class="btn btn-sm btn-outline passage-toggle"
-                        data-target="passage-body-{{ item.passage.id }}"
-                        onclick="togglePassage(this)"
-                        style="margin-left:8px;">
-                    ▶ 展开内容
-                </button>
-            </div>
-            <div id="passage-body-{{ item.passage.id }}" class="passage-body"
-                 style="display:none; margin-top:12px;">
-                <div class="passage-text"
-                     style="white-space:pre-wrap; word-break:break-word; line-height:1.7; font-size:0.95rem;">
-                    {{ item.passage.content }}
+        <!-- ==================== 长篇语料（正文默认折叠） ==================== -->
+        <div class="sr-item">
+            <div class="sr-summary-row">
+                <div class="sr-word-card">
+                    <span class="sr-word" style="font-size:calc(6 * var(--u));">{{ item.passage.topic }}</span>
+                </div>
+                <div class="sr-word-meta">
+                    <span class="sr-type">长篇<br>语料</span>
+                    <button type="button" class="sr-fix" style="border:none; cursor:pointer;"
+                            onclick="togglePassage(this)" data-target="passage-{{ item.passage.id }}">展开<br>内容</button>
+                </div>
+                <div class="sr-chips" style="max-width:calc(220 * var(--u));">
+                    <div id="passage-{{ item.passage.id }}" class="sr-passage-body" hidden>{{ item.passage.content }}</div>
                 </div>
             </div>
             {% if item.records_by_region %}
-            <!-- 语篇方言记录（音频） -->
-            <div class="result-body" style="margin-top:10px;">
-                {% for region, records in item.records_by_region.items() %}
-                <div class="mini-region">
-                    <div class="mini-region-header" onclick="toggleMiniRegion(this)">
-                        <span>
-                            {{ region }}
-                            {% if region_dialect_map.get(region) %}
-                            <span style="color:var(--text-secondary);">--- {{ region_dialect_map[region] }}</span>
-                            {% endif %}
-                        </span>
-                        <span class="region-count">{{ records|length }}条</span>
-                        <span class="region-toggle">&#9660;</span>
-                    </div>
-                    <div class="mini-region-body" style="display:none;">
-                        {% for rec in records %}
-                        <div class="mini-record" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                            <span class="ipa-text">声：{{ rec.ipa_sheng or '—' }}</span>
-                            <span class="ipa-text">韵：{{ rec.ipa_yun or '—' }}</span>
-                            <span class="ipa-text">调：{{ rec.ipa_diao or '—' }}</span>
-                            <span class="ipa-text"><strong>IPA：</strong>{{ rec.ipa or '—' }}</span>
-                            {% if rec.audio_file %}
-                            <audio controls preload="none" style="margin-left:auto;"
-                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
-                            {% endif %}
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
+            {% include "_search_result_groups.html" %}
             {% endif %}
-            {% if item.passage.updated_by_name %}
-            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
-                最后修改：{{ item.passage.updated_by_name }}{% if item.passage.updated_at %}（{{ item.passage.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
-            </p>
-            {% endif %}
-            <p class="form-hint">长篇语料暂无方言读音关联</p>
         </div>
 
         {% else %}
-        <!-- ==================== 词条结果（单字） ==================== -->
-        <div class="result-card">
-            <div class="result-header">
-                <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}" class="result-word">
-                    {{ item.entry.word }}
-                </a>
-                <span class="entry-category-tag">单字</span>
-                <a href="{{ url_for('apply_modify_page', entry_id=item.entry.id) }}"
-                   class="btn btn-sm btn-outline" style="margin-left:8px;">数据有问题/我要修改</a>
-                {% if item.entry.pinyin %}
-                <div class="entry-phonology">
-                    <span class="phonology-item"><strong>拼音：</strong>{{ item.entry.pinyin }}</span>
-                </div>
-                {% endif %}
-                {% if item.entry.shengmu or item.entry.yunmu or item.entry.shengdiao %}
-                <div class="entry-phonology">
-                    <span class="phonology-item"><strong>声母：</strong>{{ item.entry.shengmu }}</span>
-                    <span class="phonology-item"><strong>韵母：</strong>{{ item.entry.yunmu }}</span>
-                    <span class="phonology-item"><strong>声调：</strong>{{ item.entry.shengdiao }}</span>
-                </div>
-                {% endif %}
-                <div class="entry-phonology">
-                    {% if item.entry.gu_shengmu or item.entry.gu_yunmu %}
-                    <span class="phonology-item"><strong>古音：</strong>声母 {{ item.entry.gu_shengmu }} / 韵母 {{ item.entry.gu_yunmu }}</span>
+        <!-- ==================== 词条（单字等） ==================== -->
+        {% set mid = (item.entry.mid_she or '') ~ (item.entry.mid_deng or '') ~ (item.entry.mid_hu or '')
+                     ~ (item.entry.mid_diao or '') ~ (item.entry.mid_yun or '') ~ (item.entry.mid_niu or '') %}
+        {% set old = (item.entry.old_niu or '') ~ (item.entry.old_yun or '') %}
+        <div class="sr-item">
+            <div class="sr-summary-row">
+                <!-- 32×32 大字卡：拼音 + 大字 -->
+                <div class="sr-word-card">
+                    {% if item.entry.pinyin %}
+                    <span class="sr-word-pinyin">{{ item.entry.pinyin }}</span>
                     {% endif %}
-                    <span class="phonology-item"><strong>上古音：</strong>{{ item.entry.old_niu }}{{ item.entry.old_yun }}</span>
-                    <span class="phonology-item"><strong>中古音：</strong>{{ item.entry.mid_she }}{{ item.entry.mid_deng }}{{ item.entry.mid_hu }}{{ item.entry.mid_diao }}{{ item.entry.mid_yun }}{{ item.entry.mid_niu }}</span>
+                    <a class="sr-word" href="{{ url_for('entry_detail', entry_id=item.entry.id) }}"
+                       title="查看词条详情">{{ item.entry.word }}</a>
                 </div>
-                {% if item.entry.fanqie_shang or item.entry.fanqie_xia %}
-                <div class="entry-phonology">
-                    <span class="phonology-item"><strong>反切上字：</strong>{{ item.entry.fanqie_shang }}</span>
-                    <span class="phonology-item"><strong>反切下字：</strong>{{ item.entry.fanqie_xia }}</span>
+                <!-- 类型 + 修改入口 -->
+                <div class="sr-word-meta">
+                    <span class="sr-type">单 字</span>
+                    <a class="sr-fix" href="{{ url_for('apply_modify_page', entry_id=item.entry.id) }}">数据有问题<br>我要修改</a>
                 </div>
-                {% endif %}
+                <!-- 声母 / 韵母 / 声调 -->
+                <div class="sr-phon">
+                    <span>声母：{{ item.entry.shengmu or '—' }}</span>
+                    <span>韵母：{{ item.entry.yunmu or '—' }}</span>
+                    <span>声调：{{ item.entry.shengdiao or '—' }}</span>
+                </div>
+                <!-- 上古音 / 反切上字 / 中古音 / 反切下字 -->
+                <div class="sr-chips">
+                    <span class="sr-chip" title="上古音：{{ old or '—' }}">上古音：{{ old or '—' }}</span>
+                    <span class="sr-chip" title="反切上字：{{ item.entry.fanqie_shang or '—' }}">反切上字：{{ item.entry.fanqie_shang or '—' }}</span>
+                    <span class="sr-chip" title="中古音：{{ mid or '—' }}">中古音：{{ mid or '—' }}</span>
+                    <span class="sr-chip" title="反切下字：{{ item.entry.fanqie_xia or '—' }}">反切下字：{{ item.entry.fanqie_xia or '—' }}</span>
+                </div>
             </div>
-
-            {% if item.entry.updated_by_name %}
-            <p class="form-hint" style="color:var(--text-secondary); margin:10px 0 6px;">
-                最后修改：{{ item.entry.updated_by_name }}{% if item.entry.updated_at %}（{{ item.entry.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
-            </p>
-            {% endif %}
 
             {% if item.records_by_region %}
-            <div class="result-body">
-                {% for region, records in item.records_by_region.items() %}
-                <div class="mini-region">
-                    <div class="mini-region-header" onclick="toggleMiniRegion(this)">
-                        <span>
-                            {{ region }}
-                            {% if region_dialect_map.get(region) %}
-                            <span style="color:var(--text-secondary);">--- {{ region_dialect_map[region] }}</span>
-                            {% endif %}
-                        </span>
-                        <span class="region-count">{{ records|length }}条</span>
-                        <span class="region-toggle">&#9660;</span>
-                    </div>
-                    <div class="mini-region-body" style="display:none;">
-                        {% for rec in records %}
-                        <div class="mini-record" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                            <span class="ipa-text">声：{{ rec.ipa_sheng or '—' }}</span>
-                            <span class="ipa-text">韵：{{ rec.ipa_yun or '—' }}</span>
-                            <span class="ipa-text">调：{{ rec.ipa_diao or '—' }}</span>
-                            <span class="ipa-text"><strong>IPA：</strong>{{ rec.ipa or '—' }}</span>
-                            {% if rec.audio_file %}
-                            <audio controls preload="none" style="margin-left:auto;"
-                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
-                            {% endif %}
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
+            {% include "_search_result_groups.html" %}
             {% else %}
-            <p class="form-hint">暂无方言数据</p>
-            {% endif %}
-        </div>
-        {% endif %}
-        {% endfor %}
-
-        <!-- 分页导航 -->
-        {% if pages > 1 %}
-        <div class="pagination">
-            {% if has_prev %}
-            <a href="{{ url_for('search_entry', keyword=keyword, category=category, region=region_info.region if region_info else '', page=page-1) }}"
-               class="btn btn-outline">&laquo; 上一页</a>
-            {% endif %}
-            <span class="page-info">{{ page }} / {{ pages }}</span>
-            {% if has_next %}
-            <a href="{{ url_for('search_entry', keyword=keyword, category=category, region=region_info.region if region_info else '', page=page+1) }}"
-               class="btn btn-outline">下一页 &raquo;</a>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        <!-- 导出（仅词条数据有效） -->
-        <div class="export-actions">
-            <a href="{{ url_for('export_csv', keyword=keyword, category=category, region=region_info.region if region_info else '') }}" class="btn btn-outline">
-                导出 CSV
-            </a>
-            <a href="{{ url_for('export_pdf', keyword=keyword, category=category, region=region_info.region if region_info else '') }}" class="btn btn-outline">
-                导出 PDF
-            </a>
-        </div>
-
-        <!-- ==================== 行政区筛选气泡（即时可选） ==================== -->
-        <div class="search-panel" style="margin-top:16px;">
-            <h2 style="margin:0 0 8px; font-size:1.05rem;">
-                按行政区筛选
-                {% if region_info %}
-                <span style="color:var(--text-secondary); font-weight:normal;">
-                    当前：{{ region_info.region }} -- {{ region_info.dialect }}
-                </span>
-                <a href="{{ url_for('clear_region', mode='entry', keyword=keyword, category=category) }}"
-                   class="btn btn-sm btn-outline" style="margin-left:8px;">清除筛选</a>
-                {% else %}
-                <span style="color:var(--text-secondary); font-weight:normal;">
-                    选一个行政区，仅显示该区方言
-                </span>
-                {% endif %}
-            </h2>
-            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
-                {% for item in region_map %}
-                <a class="region-chip {% if region_info and region_info.region == item.region %}active{% endif %}"
-                   href="{{ url_for('search_entry', keyword=keyword, category=category, region=item.region) }}"
-                   title="对应方言：{{ item.dialect }}">
-                    {{ item.region }}
-                </a>
-                {% endfor %}
+            <div class="sr-groups">
+                <p class="sr-empty">该词条暂无方言读音数据</p>
             </div>
+            {% endif %}
         </div>
-    {% else %}
-        <div class="empty-state">
+        {% endif %}
+
+        {% endfor %}
+        {% else %}
+        <!-- ==================== 空结果 ==================== -->
+        <div class="sr-empty">
             <p>未找到与"{{ keyword }}"匹配的内容。</p>
             {% if category in ('', 'single_char') %}
-            <a href="{{ url_for('apply_add_page', word=keyword) }}" class="btn btn-primary">
-                去添加这个词条
-            </a>
+            <a href="{{ url_for('apply_add_page', word=keyword) }}">去添加这个词条</a>
             {% endif %}
         </div>
-    {% endif %}
+        {% endif %}
+    </div>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
-<style>
-/* 行政区筛选气泡（结果页底部即时选项） */
-.region-chip {
-    display: inline-block;
-    padding: 8px 16px;
-    border: 1px solid var(--border, #d0d0d0);
-    border-radius: 999px;               /* 胶囊气泡 */
-    background: var(--bg, #fff);
-    color: var(--text, #333);
-    font-size: 0.95em;
-    cursor: pointer;
-    text-decoration: none;
-    transition: all 0.15s;
-    line-height: 1.4;
-    text-align: center;
-    word-break: keep-all;               /* 行政区名不拆词 */
-}
-.region-chip:hover {
-    border-color: #1976d2;
-    color: #fff;
-    background: #1976d2;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 6px rgba(25, 118, 210, 0.3);
-}
-.region-chip.active {
-    border-color: #1976d2;
-    background: #1976d2;
-    color: #fff;
-    font-weight: bold;
-}
-</style>
 <script>
-function toggleMiniRegion(header) {
-    const body = header.nextElementSibling;
-    const toggle = header.querySelector('.region-toggle');
-    if (body.style.display === 'none') {
-        body.style.display = 'block';
-        toggle.innerHTML = '&#9650;';
-    } else {
-        body.style.display = 'none';
-        toggle.innerHTML = '&#9660;';
-    }
+/**
+ * 方言点分组条：点标题展开 / 收起该方言点的读音记录
+ * aria-expanded 同时驱动右侧小三角的翻转（见 style.css 第 24 节）
+ */
+function toggleSrGroup(btn) {
+    var body = btn.nextElementSibling;
+    if (!body) return;
+    var open = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    body.hidden = open;
 }
 
 /**
- * 长篇语料卡片：点按钮展开/收起内容
- * 默认折叠，避免长内容撑爆列表页
+ * 长篇语料：展开 / 收起正文
  */
 function togglePassage(btn) {
     var target = document.getElementById(btn.getAttribute('data-target'));
     if (!target) return;
-    if (target.style.display === 'none') {
-        target.style.display = 'block';
-        btn.innerHTML = '▼ 收起内容';
-    } else {
-        target.style.display = 'none';
-        btn.innerHTML = '▶ 展开内容';
-    }
+    var open = !target.hidden;
+    target.hidden = open;
+    btn.innerHTML = open ? '展开<br>内容' : '收起<br>内容';
 }
+
+/**
+ * 精简播放器：把原生 <audio> 藏起来，用设计稿里的小播放条做界面。
+ *   · 播放三角→暂停（两条竖杠，见 CSS 的 .is-playing）
+ *   · 时间与进度条跟随 timeupdate 刷新
+ *   · 点进度条跳转
+ * 同时只允许一个音频出声：base.html 里的全局 play 监听会暂停其它音频。
+ */
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.sr-player').forEach(function (player) {
+        var audio = player.querySelector('audio');
+        var btn = player.querySelector('.sr-play');
+        var time = player.querySelector('.sr-time');
+        var track = player.querySelector('.sr-track');
+        var fill = player.querySelector('.sr-fill');
+        if (!audio || !btn) return;
+
+        function mmss(sec) {
+            if (!isFinite(sec) || sec < 0) sec = 0;
+            var m = Math.floor(sec / 60);
+            var s = Math.floor(sec % 60);
+            return m + ':' + (s < 10 ? '0' + s : s);
+        }
+        function render() {
+            time.textContent = mmss(audio.currentTime) + '/' + mmss(audio.duration);
+            fill.style.width = (audio.duration ? (audio.currentTime / audio.duration * 100) : 0) + '%';
+        }
+
+        btn.addEventListener('click', function () {
+            if (audio.paused) { audio.play(); } else { audio.pause(); }
+        });
+        audio.addEventListener('play', function () { player.classList.add('is-playing'); });
+        audio.addEventListener('pause', function () { player.classList.remove('is-playing'); });
+        audio.addEventListener('ended', function () {
+            player.classList.remove('is-playing');
+            render();
+        });
+        audio.addEventListener('timeupdate', render);
+        audio.addEventListener('loadedmetadata', render);
+        track.addEventListener('click', function (event) {
+            if (!audio.duration) return;
+            var rect = track.getBoundingClientRect();
+            audio.currentTime = (event.clientX - rect.left) / rect.width * audio.duration;
+            render();
+        });
+        render();
+    });
+});
 </script>
 {% endblock %}

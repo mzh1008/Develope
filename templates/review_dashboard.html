@@ -1,69 +1,148 @@
 <!--
 ============================================================================
-review_dashboard.html — 审核后台仪表盘
+review_dashboard.html — 审核后台
 ============================================================================
-展示两个申请库的统计：
-  - 添加申请（add_request）  用户申请新增字/词条
-  - 修改申请（modify_request）用户申请修改已有词条
-审核通过后由管理员把结果写入展示库。
+【UI 改版 2026-10-15】按 Figma 画板「审核后台」重做，把原来「统计 + 两个跳转入口」
+合并成左右两栏列表页：
+  左栏「添加申请审核」 / 右栏「修改申请审核」，各 186×155 设计 px；
+  每栏顶部是状态筛选（待审核 / 已通过 / 已拒绝），下面是自己可滚动的申请卡片列表。
+
+卡片内容（设计稿）：大字 + 状态/类别小标 + 目标词条行
+                  + 拼音/声母/韵母/声调/中古音/反切 小片 + 右侧操作按钮。
+操作按钮随状态变化，与设计稿一致：
+  待审核 → 通过 / 拒绝
+  已通过 → 重审拒绝
+  已拒绝 → 重审通过
+（后端已放开「重审」，见 app.py 的 approve/reject 路由。）
+尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 29 节）。
+============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}审核后台 - 方言调查软件{% endblock %}
+{% block title %}审核后台 · 汉语方言采录展示平台{% endblock %}
+
+<!-- 顶栏右侧：设计稿为「前往数据修正」+「返回首页」两个米色胶囊 -->
+{% block nav_actions %}
+<a href="{{ url_for('correction') }}" class="header-btn header-btn--light">前往数据修正</a>
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
+
+{# ---------- 一张申请卡片 ---------- #}
+{% macro rv_item(item, kind) %}
+{% set req = item.req %}
+{% set mid = (req.mid_she or '') ~ (req.mid_deng or '') ~ (req.mid_hu or '')
+             ~ (req.mid_diao or '') ~ (req.mid_yun or '') ~ (req.mid_niu or '') %}
+{% set fanqie = (req.fanqie_shang or '') ~ (req.fanqie_xia or '') %}
+<div class="rv-item">
+    <div class="rv-char">{{ req.word }}</div>
+
+    <div class="rv-main">
+        <div class="rv-head">
+            <span class="rv-tag{% if req.status == 'pending' %} is-pending{% elif req.status == 'rejected' %} is-rejected{% endif %}">{{ item.status_label }}</span>
+            <span class="rv-tag">
+                {% if req.category == 'single_char' %}单字
+                {% elif req.category == 'phrase' %}短语
+                {% elif req.category == 'sentence' %}句子
+                {% else %}长篇语料{% endif %}
+            </span>
+            <span class="rv-target">
+                目标词条：
+                {% if item.entry %}
+                <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}">#{{ item.entry.id }} {{ item.entry.word }}</a>
+                {% else %}{{ req.word }}{% endif %}
+                ｜ 申请人：{{ item.applicant }}
+                ｜ 申请时间：{{ req.created_at.strftime('%Y-%m-%d %H:%M') }}
+            </span>
+        </div>
+
+        <div class="rv-fields">
+            <span class="rv-field">拼音：{{ req.pinyin or '—' }}</span>
+            <span class="rv-field">声母：{{ req.shengmu or '—' }}</span>
+            <span class="rv-field">韵母：{{ req.yunmu or '—' }}</span>
+            <span class="rv-field">声调：{{ req.shengdiao or '—' }}</span>
+            <span class="rv-field">中古音：{{ mid or '—' }}</span>
+            <span class="rv-field">反切：{{ fanqie or '—' }}</span>
+        </div>
+
+        {% if req.status == 'rejected' and req.reject_reason %}
+        <div class="rv-fields">
+            <span class="rv-field">拒绝原因：{{ req.reject_reason }}</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="rv-actions">
+        {% if req.status == 'pending' %}
+        <form method="POST" action="{{ url_for('approve_' ~ kind ~ '_request', req_id=req.id) }}"
+              onsubmit="return confirm('通过后「{{ req.word }}」将写入展示库，确定？')">
+            <button type="submit" class="rv-btn is-ok">通过</button>
+        </form>
+        <form method="POST" action="{{ url_for('reject_' ~ kind ~ '_request', req_id=req.id) }}"
+              onsubmit="this.reason.value = prompt('拒绝原因（可留空）') || ''; return confirm('确定拒绝该申请？');">
+            <input type="hidden" name="reason">
+            <button type="submit" class="rv-btn is-no">拒绝</button>
+        </form>
+        {% elif req.status == 'approved' %}
+        <form method="POST" action="{{ url_for('reject_' ~ kind ~ '_request', req_id=req.id) }}"
+              onsubmit="this.reason.value = prompt('重审拒绝原因（可留空）') || ''; return confirm('确定把这笔申请改判为拒绝？');">
+            <input type="hidden" name="reason">
+            <button type="submit" class="rv-btn is-re">重审<br>拒绝</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('approve_' ~ kind ~ '_request', req_id=req.id) }}"
+              onsubmit="return confirm('确定把这笔申请改判为通过？')">
+            <button type="submit" class="rv-btn is-re">重审<br>通过</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">审核后台</h1>
-    <p class="page-desc">用户提交的添加/修改申请在此审核，通过后才会更新展示库。</p>
+<div class="rv-page">
+    <h1 class="search-title">审核后台</h1>
+    <p class="rv-note">提示：用户提交的添加/修改申请在此审核，通过后才会更新展示库。</p>
 
-    <!-- 添加申请统计 -->
-    <div class="stats-row">
-        <div class="stat-card">
-            <div class="stat-number">{{ add_pending }}</div>
-            <div class="stat-label">添加申请 · 待审核</div>
+    <div class="rv-grid">
+        <!-- ==================== 左栏：添加申请审核 ==================== -->
+        <div class="rv-card">
+            <h2 class="rv-title">添加申请审核</h2>
+            <div class="rv-filters">
+                {% for value, text in [('pending', '待审核'), ('approved', '已通过'), ('rejected', '已拒绝')] %}
+                <!-- 已选中的再点一次＝取消筛选，回到全部 -->
+                <a class="s-radio rv-filter{% if add_status == value %} is-on{% endif %}"
+                   href="{{ url_for('review_dashboard') }}?{% if add_status != value %}add_status={{ value }}&{% endif %}modify_status={{ modify_status }}"
+                   title="{% if add_status == value %}点击取消筛选，显示全部{% else %}只看{{ text }}{% endif %}">
+                    <span class="s-dot" aria-hidden="true"></span>{{ text }}
+                </a>
+                {% endfor %}
+            </div>
+            <div class="rv-divider"></div>
+            <div class="rv-list">
+                {% for item in add_items %}{{ rv_item(item, 'add') }}{% else %}
+                <p class="rv-empty">暂无添加申请。</p>
+                {% endfor %}
+            </div>
         </div>
-        <div class="stat-card">
-            <div class="stat-number">{{ add_approved }}</div>
-            <div class="stat-label">添加申请 · 已通过</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-number">{{ add_rejected }}</div>
-            <div class="stat-label">添加申请 · 已拒绝</div>
-        </div>
-    </div>
 
-    <!-- 修改申请统计 -->
-    <div class="stats-row">
-        <div class="stat-card">
-            <div class="stat-number">{{ modify_pending }}</div>
-            <div class="stat-label">修改申请 · 待审核</div>
+        <!-- ==================== 右栏：修改申请审核 ==================== -->
+        <div class="rv-card">
+            <h2 class="rv-title">修改申请审核</h2>
+            <div class="rv-filters">
+                {% for value, text in [('pending', '待审核'), ('approved', '已通过'), ('rejected', '已拒绝')] %}
+                <a class="s-radio rv-filter{% if modify_status == value %} is-on{% endif %}"
+                   href="{{ url_for('review_dashboard') }}?add_status={{ add_status }}{% if modify_status != value %}&modify_status={{ value }}{% endif %}"
+                   title="{% if modify_status == value %}点击取消筛选，显示全部{% else %}只看{{ text }}{% endif %}">
+                    <span class="s-dot" aria-hidden="true"></span>{{ text }}
+                </a>
+                {% endfor %}
+            </div>
+            <div class="rv-divider"></div>
+            <div class="rv-list">
+                {% for item in modify_items %}{{ rv_item(item, 'modify') }}{% else %}
+                <p class="rv-empty">暂无修改申请。</p>
+                {% endfor %}
+            </div>
         </div>
-        <div class="stat-card">
-            <div class="stat-number">{{ modify_approved }}</div>
-            <div class="stat-label">修改申请 · 已通过</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-number">{{ modify_rejected }}</div>
-            <div class="stat-label">修改申请 · 已拒绝</div>
-        </div>
-    </div>
-
-    <div class="action-grid" style="grid-template-columns:1fr 1fr;">
-        <a href="{{ url_for('review_add_requests') }}" class="action-card">
-            <h2>审核添加申请</h2>
-            <p>用户申请新增的词条，通过后写入展示库</p>
-        </a>
-        <a href="{{ url_for('review_add_requests', status='approved') }}" class="action-card">
-            <h2>已通过添加申请</h2>
-            <p>查看已通过审核并加入展示库的添加申请</p>
-        </a>
-        <a href="{{ url_for('review_modify_requests') }}" class="action-card">
-            <h2>审核修改申请</h2>
-            <p>用户申请修正的词条，通过后覆盖展示库</p>
-        </a>
-        <a href="{{ url_for('review_modify_requests', status='approved') }}" class="action-card">
-            <h2>已通过修改申请</h2>
-            <p>查看已通过审核并覆盖展示库的修改申请</p>
-        </a>
     </div>
 </div>
 {% endblock %}

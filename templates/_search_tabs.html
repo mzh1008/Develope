@@ -1,0 +1,38 @@
+<!--
+============================================================================
+_search_tabs.html — 搜索页的 4 个页签（公共片段）
+============================================================================
+画板「搜索页面——词条 / 国际音标搜索 / 拼音搜索 / 同音字表」四张设计稿的
+页签行完全一致，抽成一个片段，搜索页与同音字表页共用。
+
+使用方式（父模板需提供 search_mode 变量，示例见下）：
+{% raw %}
+  {% set search_mode = 'homophone' %}
+  {% include "_search_tabs.html" %}
+{% endraw %}
+  · entry     → 词条搜索
+  · ipa       → 国际音标搜索
+  · pinyin    → 拼音搜索
+  · homophone → 同音字表（独立路由 /search/homophone）
+
+权限：同音字表仅语料贡献人（current_user.is_reviewer）可进入，
+      其余用户保留页签位以保证四签版式，但置灰不可点。
+============================================================================
+-->
+<nav class="search-tabs" aria-label="搜索方式">
+    <a class="search-tab{% if search_mode == 'entry' %} is-active{% endif %}"
+       href="{{ url_for('search', mode='entry') }}">词条搜索</a>
+
+    <a class="search-tab search-tab--wide{% if search_mode == 'ipa' %} is-active{% endif %}"
+       href="{{ url_for('search', mode='ipa') }}">国际音标搜索</a>
+
+    <a class="search-tab{% if search_mode == 'pinyin' %} is-active{% endif %}"
+       href="{{ url_for('search', mode='pinyin') }}">拼音搜索</a>
+
+    {% if current_user.is_reviewer %}
+    <a class="search-tab{% if search_mode == 'homophone' %} is-active{% endif %}"
+       href="{{ url_for('search_homophone') }}">同音字表</a>
+    {% else %}
+    <span class="search-tab is-locked" title="同音字表仅语料贡献人可用">同音字表</span>
+    {% endif %}
+</nav>
