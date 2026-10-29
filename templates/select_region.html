@@ -4,6 +4,11 @@ select_region.html — 选择查询的行政区（条目搜索第一步）
 ============================================================================
 展示全部行政区（气泡样式，自适应换行），点击某个行政区后
 跳转到查询页面，并按该行政区对应的方言进行检索。
+
+2026-10-20 用户要求：湖南/湖北/重庆（湘鄂渝过渡地带）放在最前面。
+region_map 已在服务端置顶排序（app.py region_map_priority），
+模板用 xeyu_count 切成两组并各加一个分组标签。
+============================================================================
 -->
 {% extends "base.html" %}
 {% block title %}选择行政区 - 方言调查软件{% endblock %}
@@ -16,9 +21,30 @@ select_region.html — 选择查询的行政区（条目搜索第一步）
         （共 {{ region_map|length }} 个行政区）
     </p>
 
-    <!-- 行政区气泡 -->
-    <div style="display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 20px;">
-        {% for item in region_map %}
+    {% set xeyu_items = region_map[:xeyu_count] %}
+    {% set other_items = region_map[xeyu_count:] %}
+
+    <!-- 湘鄂渝过渡地带（优先展示） -->
+    {% if xeyu_items %}
+    <div class="region-group-label region-group-label--top">
+        湘鄂渝过渡地带（湖南 · 湖北 · 重庆，优先展示）
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px;">
+        {% for item in xeyu_items %}
+        <a class="region-chip region-chip--xeyu"
+           href="{{ url_for('search', mode='entry', region=item.region, keyword=prev_keyword, category=prev_category) }}"
+           title="对应方言：{{ item.dialect }}">
+            {{ item.region }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- 其他地区 -->
+    {% if other_items %}
+    <div class="region-group-label">其他地区</div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px;">
+        {% for item in other_items %}
         <a class="region-chip"
            href="{{ url_for('search', mode='entry', region=item.region, keyword=prev_keyword, category=prev_category) }}"
            title="对应方言：{{ item.dialect }}">
@@ -26,6 +52,7 @@ select_region.html — 选择查询的行政区（条目搜索第一步）
         </a>
         {% endfor %}
     </div>
+    {% endif %}
 
     <p class="form-hint">
         提示：行政区对应的方言种类（如 北京官话 / 西南官话 / 赣语 ...），
@@ -57,6 +84,24 @@ select_region.html — 选择查询的行政区（条目搜索第一步）
     background: #1976d2;
     transform: translateY(-1px);
     box-shadow: 0 2px 6px rgba(25, 118, 210, 0.3);
+}
+/* 湘鄂渝过渡地带分组（用户 2026-10-20：优先展示） */
+.region-group-label {
+    margin: 0 0 10px;
+    font-size: 0.9em;
+    font-weight: 600;
+    color: var(--brown, #7d5e42);
+    letter-spacing: 0.05em;
+}
+.region-group-label--top { margin-top: 4px; }
+.region-chip--xeyu {
+    border-color: var(--seal, #901018);
+    color: var(--seal, #901018);
+    background: rgba(144, 16, 24, 0.06);
+}
+.region-chip--xeyu:hover {
+    border-color: var(--seal, #901018);
+    background: var(--seal, #901018);
 }
 </style>
 {% endblock %}

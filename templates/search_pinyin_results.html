@@ -1,53 +1,80 @@
 <!--
 ============================================================================
-search_pinyin_results.html — 按拼音检索结果页
+search_pinyin_results.html — 按拼音查询结果
 ============================================================================
-输入声母 + 韵母后，展示该声韵组合所有字，按声调分组排列：
-  一声(55) / 二声(35) / 三声(214) / 四声(51)，其余调值排最后。
-每个字可点击进入详情页。
+标题下提供“重新搜索”输入行；词条列表在固定框内滚动。
+列表顶部用阴平 / 阳平 / 上声 / 去声四个筛选按钮过滤字卡。
+============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}拼音检索结果 - 方言调查软件{% endblock %}
+{% block title %}按拼音查询结果 · 汉语方言采录展示平台{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('search', mode='pinyin') }}" class="header-btn header-btn--light">返回搜索</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">按拼音检索结果</h1>
-    <p class="form-hint">
-        声母 <strong>"{{ shengmu }}"</strong> + 韵母 <strong>"{{ yunmu }}"</strong>
-        ，共 <strong>{{ total }}</strong> 个字
-    </p>
+<div class="search-page lr-page">
+    <h1 class="search-title">按拼音查询结果</h1>
 
-    {% if total == 0 %}
-    <div class="empty-state">
-        <p>没有找到声母「{{ shengmu }}」+ 韵母「{{ yunmu }}」组合的字。</p>
-        <a href="{{ url_for('search', mode='pinyin') }}" class="btn btn-primary">重新检索</a>
-    </div>
-    {% else %}
+    <form class="lr-search" method="GET" action="{{ url_for('search_pinyin') }}">
+        <label class="s-field">
+            <span class="s-icon" aria-hidden="true"></span>
+            <input class="s-input" type="text" name="pinyin"
+                   placeholder="重新搜索" aria-label="重新输入拼音">
+        </label>
+        <button type="submit" class="s-btn-inline">搜索</button>
+    </form>
 
-    {% for tone, group in groups.items() %}
-    <div class="search-panel">
-        <h2>
-            {{ tone_labels.get(tone, '其他') }}
-            <span class="form-hint" style="font-weight:normal;">（调值 {{ tone }}）</span>
-            <span class="entry-category-tag" style="float:right;">
-                {{ group|length }} 字
-            </span>
-        </h2>
-        <div class="pinyin-char-list" style="display:flex; flex-wrap:wrap; gap:6px;">
-            {% for e in group %}
-            <a href="{{ url_for('entry_detail', entry_id=e.id) }}" class="pinyin-char"
-               style="display:inline-block; padding:6px 12px; border:1px solid var(--border,#e5e5e5);
-                      border-radius:6px; text-decoration:none; color:inherit;">
-                <strong>{{ e.word }}</strong>
-                <span class="ipa-text" style="color:var(--text-secondary,#888); font-size:0.85em;">
-                    {{ e.pinyin }}
-                </span>
-            </a>
-            {% endfor %}
+    <section class="lr-frame" aria-labelledby="lr-list-title">
+        <header class="lr-list-head" id="lr-list-title">
+            词条列表（供搜索到 {{ total }} 条同音词条，点击查看详情）
+        </header>
+        <div class="lr-list-body">
+            {% if entries %}
+            <div class="lr-tone-row" aria-label="按声调筛选">
+                {% for tone, label in [('55', '阴平'), ('35', '阳平'),
+                                       ('214', '上声'), ('51', '去声')] %}
+                <button type="button" class="lr-tone" data-tone="{{ tone }}"
+                        aria-pressed="false" onclick="filterPinyinTone(this)">
+                    <span class="lr-tone-dot" aria-hidden="true"></span>{{ label }}
+                </button>
+                {% endfor %}
+            </div>
+            <div class="py-grid" id="pinyinCardGrid">
+                {% for entry in entries %}
+                <a class="lr-card py-card" data-tone="{{ entry.shengdiao }}"
+                   href="{{ url_for('entry_detail', entry_id=entry.id) }}"
+                   title="{{ entry.word }}｜{{ entry.pinyin }}">{{ entry.word }}</a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="lr-empty">
+                没有找到拼音“{{ search_term }}”对应的字。
+            </div>
+            {% endif %}
         </div>
-    </div>
-    {% endfor %}
-
-    {% endif %}
+    </section>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function filterPinyinTone(button) {
+    const wasActive = button.classList.contains('is-active');
+    document.querySelectorAll('.lr-tone').forEach(function (item) {
+        item.classList.remove('is-active');
+        item.setAttribute('aria-pressed', 'false');
+    });
+    if (!wasActive) {
+        button.classList.add('is-active');
+        button.setAttribute('aria-pressed', 'true');
+    }
+    const active = document.querySelector('.lr-tone.is-active');
+    const tone = active ? active.getAttribute('data-tone') : '';
+    document.querySelectorAll('#pinyinCardGrid .py-card').forEach(function (card) {
+        card.hidden = Boolean(tone) && card.getAttribute('data-tone') !== tone;
+    });
+}
+</script>
 {% endblock %}

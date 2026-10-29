@@ -83,7 +83,8 @@ check("音频播放-越权(非音频目录)", "/index/audio/app.py", expect=404)
 print()
 print("===== 旧路由回归（不应被改坏）=====")
 check("登录页", "/login", contains=["登录"])
-check("首页(未登录→跳登录)", "/", expect=302)
+# 2026-10-19 起首页免登录：匿名访问 / 直接出内容展示页（200），不再跳登录页
+check("首页(未登录→直接展示)", "/", expect=200, contains=["方言录音选介"])
 check("静态-css", "/static/css/style.css", contains=["navbar"])
 
 print()

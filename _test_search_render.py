@@ -84,7 +84,8 @@ def render(path, expected, reviewer, **extra):
 
 
 def main():
-    tabs = ["词条搜索", "国际音标搜索", "拼音搜索", "同音字表", "方言数据查询"]
+    tabs = ["词条搜索", "国际音标搜索", "拼音搜索", "同音字表",
+            "声母对比表", "方言数据查询"]
     results = []
 
     # 词条页：两种权限都要能渲染；无权限时同音字表页签置灰
@@ -94,14 +95,15 @@ def main():
             tabs + ["词条类型", "输入搜索内容", "按方言区筛选", "选择行政区（可选）"],
             reviewer, search_mode="entry"))
 
-    # 无权限时同音字表页签应是置灰的 <span>，不能出现 /search_homophone 链接
-    html_locked = make_env(False).get_template("search.html").render(
+    # 2026-10-19 起同音字表公开：无论是否语料贡献人，页签都是可点链接
+    # （原"仅贡献人可见、其余置灰"规则按用户要求取消）
+    html_public = make_env(False).get_template("search.html").render(
         search_mode="entry", region_map=[], ipa_regions=set(),
         prev_region="", prev_keyword="", prev_category="")
-    locked_ok = ('class="search-tab is-locked"' in html_locked
-                 and 'href="/search_homophone"' not in html_locked)
-    print("%s 无权限时同音字表页签置灰且不可点" % ("OK  " if locked_ok else "FAIL"))
-    results.append(locked_ok)
+    public_ok = ('href="/search_homophone"' in html_public
+                 and 'search-tab is-locked' not in html_public)
+    print("%s 同音字表页签对所有人可点" % ("OK  " if public_ok else "FAIL"))
+    results.append(public_ok)
 
     # IPA 页：键盘脚本必须在（验证顶层 set 在 extra_scripts 区块可见）
     results.append(render(
@@ -151,6 +153,58 @@ def main():
         region_dialect_map={"内蒙古自治区赤峰市": "北京官话-朝峰片"},
         total=8, page=1, pages=2, has_prev=False, has_next=True))
 
+    # 短语 / 句子：横向长条标题 + 方言点分组（与单字共用分组片段）
+    results.append(render(
+        "search_results.html",
+        ["方言数据查询结果", "sr-wide-card", "sr-wide-word", "短 语", "句 子",
+         "这是短语", "这里一个句子", "北京官话-朝峰片2条", "sr-player"],
+        True,
+        results=[
+            {
+                "type": "phrase",
+                "phrase": {"id": 1, "word": "这是短语", "pinyin": "zhè shì duǎn yǔ",
+                           "pinyin_trans": "zhè shì duǎn yu"},
+                "records_by_region": {
+                    "内蒙古自治区赤峰市": [
+                        {"ipa_sheng": "—", "ipa_yun": "—", "ipa_diao": "—",
+                         "ipa": "—", "audio_file": "phrase.wav"}],
+                },
+            },
+            {
+                "type": "sentence",
+                "sentence": {"id": 1, "word": "这里一个句子"},
+                "records_by_region": {
+                    "北京官话-朝峰片": [
+                        {"ipa_sheng": "—", "ipa_yun": "—", "ipa_diao": "—",
+                         "ipa": "—", "audio_file": "sentence.wav"}],
+                },
+            },
+        ],
+        keyword="这是", category="", region_info=None,
+        region_dialect_map={"内蒙古自治区赤峰市": "北京官话-朝峰片"},
+        total=2, page=1, pages=1, has_prev=False, has_next=False))
+
+    # 长篇语料：大阅读面板 + 面板内滚动 + 方言点分组
+    results.append(render(
+        "search_results.html",
+        ["方言数据查询结果", "sr-passage-card", "sr-passage-scroll",
+         "sr-passage-topic", "sr-passage-content", "牛郎织女",
+         "北京官话-朝峰片2条", "sr-player"],
+        True,
+        results=[{
+            "type": "passage",
+            "passage": {"id": 3, "topic": "牛郎织女",
+                        "content": "牛郎和织女的故事，从这里开始。"},
+            "records_by_region": {
+                "内蒙古自治区赤峰市": [
+                    {"ipa_sheng": "—", "ipa_yun": "—", "ipa_diao": "—",
+                     "ipa": "—", "audio_file": "passage.wav"}],
+            },
+        }],
+        keyword="牛郎", category="long_text", region_info=None,
+        region_dialect_map={"内蒙古自治区赤峰市": "北京官话-朝峰片"},
+        total=1, page=1, pages=1, has_prev=False, has_next=False))
+
     # 搜索结果的空态
     results.append(render(
         "search_results.html",
@@ -164,7 +218,7 @@ def main():
         "collect.html",
         ["方言数据采集", "返回首页", "选择词条类型", "输入词条内容", "方言区/方言点",
          "声母", "韵母", "声调", "国际音标（IPA可选）", "录音或上传音频",
-         "开始录音", "批量导入数据", "察看文件格式说明", "开始检索",
+         "开始录音", "批量导入数据", "查看文件格式说明", "开始检索",
          "import_data", "record-btn", "audio_file",
          # 录入区默认锁住 + 主按钮可切换文案
          "cf-recordblock is-off", 'id="cfRecordBlock"', 'id="cfSubmit"',

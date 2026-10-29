@@ -1,6 +1,6 @@
 <!--
 ============================================================================
-index.html — 首页
+index.html — 首页（免登录）
 ============================================================================
 【UI 改版 2026-10-15】严格按 Figma 设计稿重做：
   画板「首页——普通用户版本」（3 张入口卡）
@@ -10,8 +10,13 @@ index.html — 首页
   1. 顶栏右侧搜索框（覆盖 nav_actions 区块）
   2. 主视觉：设计稿素材图「方音怀梓」（static/img/hero-title.png）
   3. 两张统计卡：已收录方言数据 / 已注册用户
-  4. 三～四张入口卡：查询 / 采集 / 个人中心（+ 审核后台）
-  5. 次要信息行：欢迎语、积分、待审核、语料贡献人入口
+  4. 【2026-10-19 新增】方言录音选介：按调查点分组的有声词条，免登录试听
+  5. 三～四张入口卡：查询 / 采集 / 个人中心（+ 审核后台）
+  6. 次要信息行：欢迎语、积分、待审核、语料贡献人入口
+
+【2026-10-19 用户要求】首页不再强制登录：访客直接看到以上内容，
+查看与检索均无需登录；仅「采集 / 个人中心 / 成为语料贡献人」等
+贡献入口需注册登录（未登录时入口卡上标「需登录」，点击跳转登录页）。
 ============================================================================
 -->
 {% extends "base.html" %}
@@ -32,7 +37,8 @@ index.html — 首页
 {% endblock %}
 
 {% block content %}
-<div class="home-page">
+{# is-auth：登录用户的次要信息行多一行（问候语+积分），hero 让位补偿以保证一屏不滚动 #}
+<div class="home-page{% if current_user.is_authenticated %} is-auth{% endif %}">
 
     <!-- ---------- 主视觉：方音怀梓（设计稿手绘字素材图） ---------- -->
     <img class="hero-title"
@@ -51,6 +57,57 @@ index.html — 首页
         </div>
     </div>
 
+    <!-- ---------- 方言录音选介（免登录试听；2026-10-19 新增） ----------
+         2026-10-20 用户要求：湖南/湖北/重庆三省各随机一个行政方言区，
+         每次刷新随机换点、随机换字（随机在 app.py index() 里做）。
+         纯音频点位无三段式编号：卡片回退链到该字的词条检索页。 -->
+    {% if showcase %}
+    <section class="home-showcase">
+        <div class="hs-head">
+            <h2>方言录音选介</h2>
+            <p>湘鄂渝过渡地带 · 湖南/湖北/重庆随机点位，每次刷新更换 —— 全库 {{ stats.audio_count }} 条调查录音，不用登录，直接试听</p>
+            <a class="hs-more" href="{{ url_for('idx_overview') }}">索引总览 →</a>
+        </div>
+        <div class="hs-grid">
+            {% for group in showcase %}
+            <div class="hs-region">
+                <div class="hs-region-name" title="{{ group.region }}">{{ group.region }}</div>
+                {% for rec in group.records %}
+                <div class="hs-item">
+                    {% if rec.entry_code %}
+                    <a class="hs-link" href="{{ url_for('idx_entry', code=rec.entry_code) }}"
+                       title="查看编号 {{ rec.entry_code }} 的详情">
+                    {% else %}
+                    <a class="hs-link" href="{{ url_for('search_entry', keyword=rec.word) }}"
+                       title="查看「{{ rec.word }}」在各方言点的读音（该点位为纯音频调查点，尚未编发三段式编号）">
+                    {% endif %}
+                        <span class="hs-word">{{ rec.word }}</span>
+                        <span class="hs-meta">
+                            {% if rec.pinyin %}<span class="hs-pinyin">{{ rec.pinyin }}</span>{% endif %}
+                            <span class="hs-ipa">{{ rec.ipa or '—' }}</span>
+                            {% if rec.entry_code %}<span class="hs-code">{{ rec.entry_code }}</span>{% endif %}
+                        </span>
+                    </a>
+                    <!-- 精简播放器：与搜索结果/词条详情同一套 markup（样式 .sr-player，交互 sr_common.js） -->
+                    <div class="sr-player">
+                        <button type="button" class="sr-play"
+                                aria-label="播放「{{ rec.word }}」的方言录音"></button>
+                        <span class="sr-body">
+                            <span class="sr-time">0:00/0:00</span>
+                            <span class="sr-track"><span class="sr-fill"></span></span>
+                        </span>
+                        <span class="sr-sound" aria-hidden="true"></span>
+                        <audio preload="none"
+                               src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
     <!-- ---------- 入口卡：查询 / 采集 / 个人中心（管理员加「审核后台」） ---------- -->
     <div class="entry-row{% if current_user.is_reviewer %} is-admin{% endif %}">
         <a href="{{ url_for('search') }}" class="entry-card">
@@ -61,11 +118,13 @@ index.html — 首页
         <a href="{{ url_for('collect') }}" class="entry-card">
             <h2>采集</h2>
             <p>成为语料贡献人和我们一起保护方言，运用方言，更有小礼品答谢！</p>
+            {% if not current_user.is_authenticated %}<span class="entry-card-tag">需登录</span>{% endif %}
         </a>
 
         <a href="{{ url_for('profile') }}" class="entry-card">
             <h2>个人中心</h2>
             <p>查看和编辑自己的个人信息，帮助我们更好地了解您</p>
+            {% if not current_user.is_authenticated %}<span class="entry-card-tag">需登录</span>{% endif %}
         </a>
 
         {% if current_user.is_reviewer %}
@@ -96,6 +155,8 @@ index.html — 首页
                 {% else %}
                 <a href="{{ url_for('contributor_review') }}">语料贡献人申请审核</a>
                 {% endif %}
+            {% elif not current_user.is_authenticated %}
+                <a href="{{ url_for('contributor_apply') }}">登录后可申请成为语料贡献人</a>
             {% elif contributor_status == 'pending' %}
                 <a href="javascript:void(0)"
                    onclick="alert('您的申请正在等待语料贡献人投票，请耐心等待。')">成为语料贡献人（审核中）</a>
@@ -106,4 +167,9 @@ index.html — 首页
     </div>
 
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- 首页选介区的精简播放器交互（与搜索结果/词条详情共用 sr_common.js） -->
+<script src="{{ url_for('static', filename='js/sr_common.js') }}"></script>
 {% endblock %}

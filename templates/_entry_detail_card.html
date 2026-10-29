@@ -1,0 +1,54 @@
+<!--
+============================================================================
+_entry_detail_card.html — 词条详情页的单字卡片（仅详情页使用）
+============================================================================
+用户 2026-10-16 要求：详情页格式改成跟搜索结果页"几乎一样"。
+
+⚠️ 本局部**只被 entry_detail.html 引用**。搜索结果页 search_results.html 有它
+   自己的内联卡片；用户明确要求搜索页不许动（2026-10-16 驳回过一次我改搜索页），
+   所以不与其共用 markup。两边是否仍一致，由 _test_detail_maps_to_search.py 兜着。
+
+入参：entry（Entry 对象）、detail_page（true = 大字不链接，避免链到自己）
+
+卡片内容 = 搜索结果页单字块的字段与顺序，**一字不差**：
+  拼音 + 大字 ｜ 单字 + 数据有问题/我要修改 ｜ 声母/韵母/声调
+  ｜ 上古音 / 反切上字 / 中古音 / 反切下字
+详情页特有的审核员入口（编辑词条 / 删除词条 / 最后修改）**不放进卡片**，
+由 entry_detail.html 放在网格最底部的一行里，保证卡片与搜索页视觉一致。
+============================================================================
+-->
+{% set mid = (entry.mid_she or '') ~ (entry.mid_deng or '') ~ (entry.mid_hu or '')
+             ~ (entry.mid_diao or '') ~ (entry.mid_yun or '') ~ (entry.mid_niu or '') %}
+{% set old = (entry.old_niu or '') ~ (entry.old_yun or '') %}
+<div class="sr-summary-row">
+    <!-- 32×32 大字卡：拼音 + 大字 -->
+    <div class="sr-word-card">
+        {% if entry.pinyin %}
+        <span class="sr-word-pinyin">{{ entry.pinyin }}</span>
+        {% endif %}
+        {% if detail_page %}
+        <span class="sr-word">{{ entry.word }}</span>
+        {% else %}
+        <a class="sr-word" href="{{ url_for('entry_detail', entry_id=entry.id) }}"
+           title="查看词条详情">{{ entry.word }}</a>
+        {% endif %}
+    </div>
+    <!-- 类型 + 修改入口 -->
+    <div class="sr-word-meta">
+        <span class="sr-type">单 字</span>
+        <a class="sr-fix" href="{{ url_for('apply_modify_page', entry_id=entry.id) }}">数据有问题<br>我要修改</a>
+    </div>
+    <!-- 声母 / 韵母 / 声调 -->
+    <div class="sr-phon">
+        <span>声母：{{ entry.shengmu or '—' }}</span>
+        <span>韵母：{{ entry.yunmu or '—' }}</span>
+        <span>声调：{{ entry.shengdiao or '—' }}</span>
+    </div>
+    <!-- 上古音 / 反切上字 / 中古音 / 反切下字 -->
+    <div class="sr-chips">
+        <span class="sr-chip" title="上古音：{{ old or '—' }}">上古音：{{ old or '—' }}</span>
+        <span class="sr-chip" title="反切上字：{{ entry.fanqie_shang or '—' }}">反切上字：{{ entry.fanqie_shang or '—' }}</span>
+        <span class="sr-chip" title="中古音：{{ mid or '—' }}">中古音：{{ mid or '—' }}</span>
+        <span class="sr-chip" title="反切下字：{{ entry.fanqie_xia or '—' }}">反切下字：{{ entry.fanqie_xia or '—' }}</span>
+    </div>
+</div>

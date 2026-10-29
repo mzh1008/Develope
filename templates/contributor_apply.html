@@ -2,57 +2,127 @@
 ============================================================================
 contributor_apply.html — 语料贡献者申请页
 ============================================================================
-普通用户在此填写申请原因/个人自述（不少于 100 字），
-提交后发送给所有语料贡献人投票（同意达半数通过）。
+【UI 改版 2026-10-20】按 Figma 画板「申请成为贡献人」重做：
+  标题 → 280×88 的详细信息卡（出生年月 / 籍贯 / 职业 / 语言背景 /
+  居住超三年 / 能说的方言）→「提交申请」。
+字段沿用个人中心的三级行政区联动和多条目胶囊样式；提交时同步保存到
+当前用户资料，并生成供语料贡献人投票时查看的申请说明。
 -->
 {% extends "base.html" %}
-{% block title %}申请成为语料贡献人 - 方言调查软件{% endblock %}
+{% block title %}申请成为语料贡献人 · 汉语方言采录展示平台{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container" style="max-width:680px;">
-    <h1 class="page-title">我要成为语料贡献人</h1>
-    <p class="page-desc">
-        语料贡献人可参与数据审核、进行国际音标检索等高级功能。
-        请填写申请原因/个人自述（<strong>不少于 100 字</strong>），
-        提交后将发送给所有语料贡献人投票，<strong>同意票达到贡献人总数一半及以上</strong>即通过。
-    </p>
+<div class="ca-page">
+    <h1 class="search-title">申请成为语料贡献人</h1>
 
-    <div class="search-panel">
-        <form method="POST" action="{{ url_for('contributor_apply') }}" class="search-form"
-              onsubmit="return checkReason();">
-            <div class="form-group">
-                <label class="form-label">申请原因 / 个人自述 <span style="color:#c62828;">*</span>
-                    <span id="charCount" class="form-hint" style="font-weight:normal; margin-left:8px;">
-                        （当前 0 字 / 不少于 100 字）
+    <form method="POST" action="{{ url_for('contributor_apply') }}"
+          id="profileForm" class="ca-formwrap">
+        <input type="hidden" name="form_type" value="contributor_apply">
+        <!-- 设计稿没有教育程度行；保存资料时保留已有值，避免被清空。 -->
+        <input type="hidden" name="education" value="{{ pf.education or '' }}">
+
+        <div class="ca-card">
+            <h2 class="ca-card-title">请填写详细信息</h2>
+
+            <div class="ca-form">
+                <div class="ca-row">
+                    <span class="ca-label">出生年月<span class="ca-required" aria-hidden="true">×</span></span>
+                    <select id="birthYear" class="pf-chip pf-chip--xs" aria-label="出生年份"></select>
+                    <select id="birthMonth" class="pf-chip pf-chip--xs" aria-label="出生月份"></select>
+                    <input type="hidden" name="birth_month" id="birthMonthValue"
+                           value="{{ pf.birth_month or '' }}">
+                </div>
+
+                <div class="ca-row">
+                    <span class="ca-label">籍贯<span class="ca-required" aria-hidden="true">×</span></span>
+                    <select class="pf-chip pf-chip--xs region-province" aria-label="籍贯省份"></select>
+                    <select class="pf-chip pf-chip--md region-city" aria-label="籍贯城市"></select>
+                    <select class="pf-chip pf-chip--md region-county" aria-label="籍贯区县"></select>
+                    <input class="pf-chip pf-chip--md" type="text" id="nativePlaceDetail"
+                           name="native_place_detail" placeholder="街道/镇（选填）"
+                           value="{{ pf.native_place_detail or '' }}">
+                    <input type="hidden" name="native_place" id="nativePlaceValue"
+                           value="{{ pf.native_place or '' }}">
+                </div>
+
+                <div class="ca-row">
+                    <span class="ca-label">职业<span class="ca-required" aria-hidden="true">×</span></span>
+                    <input class="pf-chip pf-chip--xs" type="text" name="occupation"
+                           placeholder="如学生" value="{{ pf.occupation or '' }}">
+                </div>
+
+                <div class="ca-row ca-row--wide">
+                    <span class="ca-label ca-label--wide">幼年语言环境</span>
+                    <input class="pf-chip pf-chip--lg" type="text" name="childhood_language"
+                           placeholder="如长辈说武汉话、普通话"
+                           value="{{ pf.childhood_language or '' }}">
+                    <span class="ca-label ca-label--mid">幼年和谁长大</span>
+                    <input class="pf-chip pf-chip--lg" type="text" name="childhood_caregiver"
+                           placeholder="如和爷爷奶奶"
+                           value="{{ pf.childhood_caregiver or '' }}">
+                </div>
+
+                <div class="ca-row ca-row--multi">
+                    <span class="ca-label ca-label--add">
+                        居住超三年
+                        <button type="button" class="ca-add" onclick="addEntry('lived')"
+                                title="新增居住地" aria-label="新增居住地">+</button>
                     </span>
-                </label>
-                <textarea id="reason" name="reason" class="form-input"
-                          style="min-height:160px; resize:vertical;"
-                          placeholder="请介绍自己：为什么想成为语料贡献人、对方言调查的了解、能做出的贡献等（不少于 100 字）">{{ reason }}</textarea>
+                    <div class="ca-list" id="livedList"></div>
+                </div>
+
+                <div class="ca-row ca-row--multi">
+                    <span class="ca-label ca-label--add">
+                        能说的方言
+                        <button type="button" class="ca-add" onclick="addEntry('lang')"
+                                title="新增方言" aria-label="新增方言">+</button>
+                    </span>
+                    <div class="ca-list" id="langList"></div>
+                </div>
             </div>
-            <p class="form-hint">提示：提交后您的昵称、积分、贡献统计、详细信息等将展示给所有语料贡献人参考。</p>
-            <button type="submit" class="btn btn-success btn-block">确认提交申请</button>
-        </form>
-    </div>
+        </div>
+
+        <button type="submit" class="ca-submit">提交申请</button>
+    </form>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
+{% set strict = false %}
+{% set compact = true %}
+{% set profile_readonly = false %}
+{% include "_profile_form_js.html" with context %}
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const ta = document.getElementById('reason');
-    const count = document.getElementById('charCount');
-    ta.addEventListener('input', function () {
-        count.textContent = '（当前 ' + ta.value.trim().length + ' 字 / 不少于 100 字）';
+    const form = document.getElementById('profileForm');
+    form.addEventListener('submit', function (event) {
+        const birthMonth = document.getElementById('birthMonthValue');
+        const nativePlace = document.getElementById('nativePlaceValue');
+        const occupation = form.querySelector('input[name="occupation"]');
+
+        if (!birthMonth.value) {
+            event.preventDefault();
+            alert('请选择出生年月。');
+            document.getElementById('birthYear').focus();
+            return;
+        }
+        if (!nativePlace.value) {
+            event.preventDefault();
+            alert('请选择籍贯（省、市、区/县）。');
+            document.querySelector('.region-province').focus();
+            return;
+        }
+        if (!occupation.value.trim()) {
+            event.preventDefault();
+            alert('请填写职业。');
+            occupation.focus();
+        }
     });
 });
-function checkReason() {
-    const len = document.getElementById('reason').value.trim().length;
-    if (len < 100) {
-        alert('申请原因/个人自述不能少于 100 字（当前 ' + len + ' 字）。');
-        return false;
-    }
-    return true;
-}
 </script>
 {% endblock %}

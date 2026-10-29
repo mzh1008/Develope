@@ -102,10 +102,15 @@ collect.html — 方言数据采集
 
         <!-- ---------- 国际音标（可选） ---------- -->
         <div class="cf-row">
-            <label class="cf-label" for="recIpa">国际音标（IPA可选）</label>
-            <input class="cf-input" type="text" id="recIpa"
+            <label class="cf-label" for="ipaInput">国际音标（IPA可选）</label>
+            <input class="cf-input" type="text" id="ipaInput"
                    placeholder="留空则按“声＋韵＋调”自动生成，如uo44">
+            <!-- IPA 键盘：与查询页「国际音标搜索」同一个面板（static/js/ipa_keyboard.js） -->
+            <button type="button" class="cf-btn cf-btn--ipa" id="ipaKbBtn"
+                    onclick="toggleIpaKeyboard()">IPA键盘</button>
         </div>
+        <!-- IPA 键盘面板（默认隐藏；符号由 ipa_keyboard.js 渲染并插入 #ipaInput） -->
+        <div class="ipa-keyboard" id="ipaKeyboard" style="display:none;"></div>
 
         <!-- ---------- 录音或上传音频 ---------- -->
         <div class="cf-row">
@@ -126,7 +131,7 @@ collect.html — 方言数据采集
                 <a class="cf-btn cf-btn--file cf-btn--link"
                    href="{{ url_for('import_data') }}">选择文件</a>
                 <span class="cf-import-hint">支持.csv和.xlsx格式，编码支持UTF-8和GBK</span>
-                <a class="cf-import-link" href="{{ url_for('import_data') }}">察看文件格式说明</a>
+                <a class="cf-import-link" href="{{ url_for('import_data') }}">查看文件格式说明</a>
             </div>
         </div>
 
@@ -139,6 +144,8 @@ collect.html — 方言数据采集
 {% endblock %}
 
 {% block extra_scripts %}
+<!-- IPA 键盘面板：与查询页共用同一个文件；insertIpaSymbol 会找 #ipaInput 插入 -->
+<script src="{{ url_for('static', filename='js/ipa_keyboard.js') }}"></script>
 <script>
 /** 当前选中的词条类型 */
 function currentCategory() {
@@ -161,7 +168,7 @@ let targetEntryId = null;
 function setRecordEnabled(on) {
     const block = document.getElementById('cfRecordBlock');
     if (block) block.classList.toggle('is-off', !on);
-    ['recRegion', 'recSheng', 'recYun', 'recDiao', 'recIpa', 'recAudio', 'recBtn']
+    ['recRegion', 'recSheng', 'recYun', 'recDiao', 'ipaInput', 'recAudio', 'recBtn', 'ipaKbBtn']
         .forEach(id => {
             const el = document.getElementById(id);
             if (el) el.disabled = !on;
@@ -310,7 +317,7 @@ function submitRecord() {
     formData.append('ipa_sheng', document.getElementById('recSheng').value.trim());
     formData.append('ipa_yun', document.getElementById('recYun').value.trim());
     formData.append('ipa_diao', document.getElementById('recDiao').value.trim());
-    formData.append('ipa', document.getElementById('recIpa').value.trim());
+    formData.append('ipa', document.getElementById('ipaInput').value.trim());
     const fileInput = document.getElementById('recAudio');
     if (fileInput && fileInput.files.length) {
         formData.append('audio_file', fileInput.files[0]);
@@ -321,7 +328,7 @@ function submitRecord() {
         .then(data => {
             showRecordMsg(data.message || (data.success ? '保存成功' : '保存失败'), data.success);
             if (data.success) {
-                ['recRegion', 'recSheng', 'recYun', 'recDiao', 'recIpa'].forEach(id => {
+                ['recRegion', 'recSheng', 'recYun', 'recDiao', 'ipaInput'].forEach(id => {
                     document.getElementById(id).value = '';
                 });
                 if (fileInput) fileInput.value = '';

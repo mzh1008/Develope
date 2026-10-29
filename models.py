@@ -170,6 +170,11 @@ class User(UserMixin, db.Model):
         db.DateTime, default=datetime.utcnow, comment="注册时间"
     )
 
+    # last_login_at：最近一次登录时间
+    # 用户要求"后台把已经登录的人记录下来"——登录/注册成功时写入，
+    # 既是登录存证，也便于排查"谁最近用过"。
+    last_login_at = db.Column(db.DateTime, comment="最近登录时间")
+
     # ------------------------------------------------------------------
     # 关系定义
     # ------------------------------------------------------------------
@@ -766,6 +771,7 @@ def init_db(app):
     做的事：
       1. 把 db 对象和 Flask 应用绑定
       2. 创建所有表（如果它们还不存在的话）
+      3. 为已存在的表补齐模型里新增的列（SQLite 的 create_all 不会加列）
 
     注意：这个函数不会覆盖已有的数据，只会创建"缺失"的表。
     """
@@ -778,3 +784,34 @@ def init_db(app):
         #   dialect_apply.db    → add_request（添加申请）
         #   dialect_modify.db   → modify_request（修改申请）
         db.create_all()
+        _ensure_missing_columns(app)
+
+
+def _ensure_missing_columns(app):
+    """
+    列补齐迁移：模型新增列后，对已存在的 SQLite 表执行 ALTER TABLE ADD COLUMN。
+
+    背景：db.create_all() 只建新表，不会给旧表加列；而项目现在全部数据都在
+    dialect_index.db 里，直接改库有风险。这里启动时对比「模型列 ↔ 表现有列」，
+    只补缺失的列（幂等，可重复执行；不做任何删除/修改，保证数据安全）。
+    """
+    from sqlalchemy import inspect as sa_inspect, text
+
+    inspector = sa_inspect(db.engine)
+    existing_tables = set(inspector.get_table_names())
+    for table in db.metadata.tables.values():
+        if table.name not in existing_tables:
+            continue
+        existing_cols = {c["name"] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing_cols:
+                continue
+            col_type = column.type.compile(db.engine.dialect)
+            db.session.execute(text(
+                'ALTER TABLE "%s" ADD COLUMN "%s" %s'
+                % (table.name, column.name, col_type)
+            ))
+            db.session.commit()
+            app.logger.info(
+                "已为表 %s 补齐新列 %s（%s）",
+                table.name, column.name, col_type)

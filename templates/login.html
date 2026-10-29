@@ -8,6 +8,10 @@ login.html — 用户登录（画板「登录页面（密码登录）」「登�
 设计稿没画「身份（普通用户 / 语料贡献人）」下拉，但后端登录要按它区分权限，
 所以保留为一行放在密码之后。
 尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 32 节）。
+
+【2026-10-19 用户要求】短信验证码登录无效（后端未接入短信服务）：
+  「使用验证码登录」与「获取验证码」点击后弹「此功能目前正在建设中」，
+  不再切换到验证码登录态、不再请求 /api/send_sms_code。
 ============================================================================
 -->
 {% extends "base.html" %}
@@ -51,7 +55,7 @@ login.html — 用户登录（画板「登录页面（密码登录）」「登�
                     </div>
                 </div>
                 <a class="au-switch au-switch--pwd" href="javascript:void(0)"
-                   onclick="toggleLoginMode()">使用验证码登录</a>
+                   onclick="smsFeatureBuilding()">使用验证码登录</a>
                 <div class="au-actions au-actions--pwd">
                     <button type="submit" class="au-btn au-btn--login">登录</button>
                 </div>
@@ -85,23 +89,23 @@ login.html — 用户登录（画板「登录页面（密码登录）」「登�
 
 {% block extra_scripts %}
 <script>
-/** 密码登录 / 验证码登录 两态切换（同一张卡片，对应两张画板） */
+/**
+ * 密码登录 / 验证码登录 两态切换（同一张卡片，对应两张画板）。
+ * 注意：验证码登录态已停用（短信功能未接入），正常流程不会进入该态；
+ * 保留本函数仅用于万一处于验证码态时能切回密码登录。
+ */
 function toggleLoginMode() {
     document.getElementById('auCard').classList.toggle('is-sms');
 }
 
-/** 获取短信验证码（后端接口未接入时给出提示） */
+/** 短信验证码登录未接入：点击提示"建设中"，不切换登录态 */
+function smsFeatureBuilding() {
+    alert('此功能目前正在建设中，请使用账号密码登录。');
+}
+
+/** 获取短信验证码未接入：点击提示"建设中" */
 function sendLoginCode() {
-    var phone = document.getElementById('phone').value.trim();
-    if (!/^\d{11}$/.test(phone)) { alert('请先填写 11 位手机号。'); return; }
-    fetch('/api/send_sms_code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: phone })
-    })
-    .then(function (r) { return r.json(); })
-    .then(function (d) { alert(d.message || '验证码已发送。'); })
-    .catch(function () { alert('验证码发送失败，请稍后重试。'); });
+    alert('此功能目前正在建设中，暂无法发送验证码。');
 }
 </script>
 {% endblock %}

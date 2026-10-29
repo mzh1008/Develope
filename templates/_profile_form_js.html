@@ -5,6 +5,9 @@ _profile_form_js.html — 详细信息表单脚本（注册第二步 / 个人中
 依赖变量：
   pf     dict：当前用户详细信息（个人中心回显）；注册第二步传 None
   strict bool：true=强制必填校验（注册流程）；false=宽松（个人中心补录）
+  profile_readonly bool：true=个人中心初始只读态（动态生成的多条目行也禁用；
+                         点「修改」后由 profile.html 的脚本统一解锁）。
+                         注册第二步不传 → false，行为不变。
 ============================================================================
 -->
 <script>
@@ -13,6 +16,8 @@ var PROFILE_PF = {% if pf %}{{ pf | tojson }}{% else %}null{% endif %};
 var PROFILE_STRICT = {{ 'true' if strict else 'false' }};
 /* compact=true：个人中心那套「绿色胶囊」紧凑版式，多条目行也按胶囊渲染 */
 var PROFILE_COMPACT = {{ 'true' if compact else 'false' }};
+/* 个人中心：进入页面只读，动态行同步禁用（隐藏输入携带提交值，不禁用） */
+var PROFILE_READONLY = {{ 'true' if profile_readonly else 'false' }};
 var DIVISIONS = null;
 
 function loadDivisions(callback) {
@@ -87,6 +92,10 @@ function addEntry(type) {
         `;
     }
     list.appendChild(div);
+    // 个人中心只读态：新生成的行也锁上（隐藏输入携带提交值，不能禁）
+    if (PROFILE_READONLY) {
+        div.querySelectorAll('select, input[type="text"]').forEach(el => { el.disabled = true; });
+    }
     const p = div.querySelector('.entry-province');
     const c = div.querySelector('.entry-city');
     const co = div.querySelector('.entry-county');
@@ -98,7 +107,8 @@ function addEntry(type) {
     };
     [p, c, co, div.querySelector('.entry-detail')].forEach(el => el.addEventListener('change', sync));
     return { row: div, p: p, c: c, co: co, detail: div.querySelector('.entry-detail'),
-             hidden: div.querySelector('.entry-region-hidden') };
+             hidden: div.querySelector('.entry-region-hidden'),
+             detailHidden: div.querySelector('.entry-detail-hidden') };
 }
 
 /** 按"省 市 区县"文本回填一组三级下拉 */
@@ -179,6 +189,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 fillRegionSelects(row.p, row.c, row.co, it.region);
                 row.detail.value = it.detail || '';
                 row.hidden.value = it.region || '';
+                // 详情隐藏域也要回填：否则用户不改动直接保存，街道/镇会被清空
+                row.detailHidden.value = it.detail || '';
             });
         } else {
             addEntry('lived');
@@ -189,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 fillRegionSelects(row.p, row.c, row.co, it.region);
                 row.detail.value = it.detail || '';
                 row.hidden.value = it.region || '';
+                row.detailHidden.value = it.detail || '';
             });
         } else {
             addEntry('lang');

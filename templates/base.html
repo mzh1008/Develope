@@ -35,7 +35,8 @@ base.html — 基础模板（所有页面的"骨架"）
     <title>{% block title %}汉语方言采录展示平台{% endblock %}</title>
 
     <!-- 引入外部 CSS 和 JS -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css', v='20261020-home-spacing') }}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>

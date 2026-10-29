@@ -9,17 +9,23 @@ _search_result_groups.html — 搜索结果的「方言点分组 + 读音记录�
   └──────────────────────────────────────┘
 第一组默认展开，其余折叠（与设计稿一致：左组展开、右组收起）。
 
+2026-10-20 用户要求：未选行政区时，湘鄂渝（湖南/湖北/重庆）分组置顶展示
+（排序在 app.py sort_regions_xiang_e_yu_first 做），并单独加
+"湘鄂渝过渡地带"前缀标识（show_xeyu_tag 由 search_entry 传入；
+选了行政区、或词条详情页不传该变量 → 不显示标识）。
+
 本片段在 search_results.html 的循环里 include，直接复用外层的
 item.records_by_region / region_dialect_map，不单独传参。
 ============================================================================
 -->
 <div class="sr-groups">
     {% for region, records in item.records_by_region.items() %}
+    {% set is_xeyu = region.startswith('湖南') or region.startswith('湖北') or region.startswith('重庆') %}
     <div class="sr-group">
         <button type="button" class="sr-group-head"
                 aria-expanded="{{ 'true' if loop.first else 'false' }}"
                 onclick="toggleSrGroup(this)">
-            {{ region }}{% if region_dialect_map.get(region) %} --- {{ region_dialect_map[region] }}{% endif %}{{ records|length }}条
+            {% if show_xeyu_tag and is_xeyu %}<span class="sr-xeyu-tag" title="湘鄂渝过渡地带">湘鄂渝过渡地带</span>{% endif %}<span class="sr-group-title">{{ region }}{% if region_dialect_map.get(region) %} --- {{ region_dialect_map[region] }}{% endif %}{{ records|length }}条</span>
             <span class="sr-caret" aria-hidden="true"></span>
         </button>
         <div class="sr-group-body"{% if not loop.first %} hidden{% endif %}>

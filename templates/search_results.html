@@ -11,7 +11,9 @@ search_results.html — 词条搜索结果页
                      + 上古音 / 反切上字 / 中古音 / 反切下字 四片
        · 方言点分组条（两列）：点标题展开该方言点的读音记录
        · 记录行：声：… 韵：… 调：… IPA：… + 精简播放器
-  短语 / 句子 / 长篇语料沿用同一套外壳，只替换概要行内容。
+  短语 / 句子使用 337×19 的横向标题长条，下方继续复用方言点分组与读音记录；
+  长篇语料使用最大 357×90 的自适应阅读面板：短文随内容收缩，超长时内部滚动；
+  篇名与正文直接显示，下方复用方言点分组。
   尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 24 节）。
 ============================================================================
 -->
@@ -36,7 +38,11 @@ search_results.html — 词条搜索结果页
         <!-- ---------- 摘要行 + 分页/导出 ---------- -->
         <div class="sr-topbar">
             <p class="sr-summary">
+                {% if keyword %}
                 搜索"<strong>{{ keyword }}</strong>"
+                {% else %}
+                全部长篇语料
+                {% endif %}
                 {% if category %}
                 | 类别：{{ cat_labels.get(category, category) }}
                 {% else %}
@@ -70,63 +76,64 @@ search_results.html — 词条搜索结果页
         {% if item.type == 'phrase' %}
         <!-- ==================== 短语 ==================== -->
         <div class="sr-item">
-            <div class="sr-summary-row">
-                <div class="sr-word-card">
-                    {% if item.phrase.pinyin %}
-                    <span class="sr-word-pinyin">{{ item.phrase.pinyin }}</span>
-                    {% endif %}
-                    <span class="sr-word">{{ item.phrase.word }}</span>
-                </div>
-                <div class="sr-word-meta">
-                    <span class="sr-type">短 语</span>
+            <div class="sr-wide-card"
+                 title="短语：{{ item.phrase.word }}{% if item.phrase.pinyin %}｜拼音：{{ item.phrase.pinyin }}{% endif %}">
+                <span class="sr-wide-word">{{ item.phrase.word }}</span>
+                {% if item.phrase.pinyin %}
+                <span class="sr-wide-note">拼音：{{ item.phrase.pinyin }}</span>
+                {% endif %}
+                <span class="sr-wide-tools">
+                    <span class="sr-wide-type">短 语</span>
                     {% if current_user.is_reviewer %}
-                    <a class="sr-fix" href="{{ url_for('edit_phrase', phrase_id=item.phrase.id) }}">编辑<br>短语</a>
+                    <a class="sr-wide-action"
+                       href="{{ url_for('edit_phrase', phrase_id=item.phrase.id) }}">编辑</a>
                     {% endif %}
-                </div>
-                <div class="sr-phon">
-                    <span>拼音：{{ item.phrase.pinyin or '—' }}</span>
-                    <span>变调：{{ item.phrase.pinyin_trans or '—' }}</span>
-                </div>
-                <div class="sr-chips">
-                    <span class="sr-chip">短语暂无方言读音关联</span>
-                </div>
+                </span>
             </div>
+            {% if item.records_by_region %}
+            {% include "_search_result_groups.html" %}
+            {% else %}
+            <div class="sr-groups sr-groups--empty">
+                <p class="sr-empty sr-empty--inline">该短语暂无方言读音数据</p>
+            </div>
+            {% endif %}
         </div>
 
         {% elif item.type == 'sentence' %}
         <!-- ==================== 句子 ==================== -->
         <div class="sr-item">
-            <div class="sr-summary-row">
-                <div class="sr-word-card">
-                    <span class="sr-word">{{ item.sentence.word }}</span>
-                </div>
-                <div class="sr-word-meta">
-                    <span class="sr-type">句 子</span>
-                </div>
-                <div class="sr-phon">
-                    <span>句子暂无方言读音关联</span>
-                </div>
-            </div>
-        </div>
-
-        {% elif item.type == 'passage' %}
-        <!-- ==================== 长篇语料（正文默认折叠） ==================== -->
-        <div class="sr-item">
-            <div class="sr-summary-row">
-                <div class="sr-word-card">
-                    <span class="sr-word" style="font-size:calc(6 * var(--u));">{{ item.passage.topic }}</span>
-                </div>
-                <div class="sr-word-meta">
-                    <span class="sr-type">长篇<br>语料</span>
-                    <button type="button" class="sr-fix" style="border:none; cursor:pointer;"
-                            onclick="togglePassage(this)" data-target="passage-{{ item.passage.id }}">展开<br>内容</button>
-                </div>
-                <div class="sr-chips" style="max-width:calc(220 * var(--u));">
-                    <div id="passage-{{ item.passage.id }}" class="sr-passage-body" hidden>{{ item.passage.content }}</div>
-                </div>
+            <div class="sr-wide-card" title="句子：{{ item.sentence.word }}">
+                <span class="sr-wide-word">{{ item.sentence.word }}</span>
+                <span class="sr-wide-tools">
+                    <span class="sr-wide-type">句 子</span>
+                </span>
             </div>
             {% if item.records_by_region %}
             {% include "_search_result_groups.html" %}
+            {% else %}
+            <div class="sr-groups sr-groups--empty">
+                <p class="sr-empty sr-empty--inline">该句子暂无方言读音数据</p>
+            </div>
+            {% endif %}
+        </div>
+
+        {% elif item.type == 'passage' %}
+        <!-- ==================== 长篇语料（整块阅读面板，正文在面板内滚动） ==================== -->
+        <div class="sr-item">
+            <article class="sr-passage-card"
+                     aria-labelledby="passage-title-{{ item.passage.id }}">
+                <div class="sr-passage-scroll">
+                    <h3 class="sr-passage-topic"
+                        id="passage-title-{{ item.passage.id }}">{{ item.passage.topic }}</h3>
+                    <div class="sr-passage-content">{{ item.passage.content }}</div>
+                </div>
+            </article>
+            {% if item.records_by_region %}
+            {% include "_search_result_groups.html" %}
+            {% else %}
+            <div class="sr-groups sr-groups--empty">
+                <p class="sr-empty sr-empty--inline">该长篇语料暂无方言读音数据</p>
+            </div>
             {% endif %}
         </div>
 
@@ -179,9 +186,13 @@ search_results.html — 词条搜索结果页
         {% else %}
         <!-- ==================== 空结果 ==================== -->
         <div class="sr-empty">
+            {% if keyword %}
             <p>未找到与"{{ keyword }}"匹配的内容。</p>
             {% if category in ('', 'single_char') %}
             <a href="{{ url_for('apply_add_page', word=keyword) }}">去添加这个词条</a>
+            {% endif %}
+            {% else %}
+            <p>暂无长篇语料数据。</p>
             {% endif %}
         </div>
         {% endif %}
@@ -201,17 +212,6 @@ function toggleSrGroup(btn) {
     var open = btn.getAttribute('aria-expanded') === 'true';
     btn.setAttribute('aria-expanded', open ? 'false' : 'true');
     body.hidden = open;
-}
-
-/**
- * 长篇语料：展开 / 收起正文
- */
-function togglePassage(btn) {
-    var target = document.getElementById(btn.getAttribute('data-target'));
-    if (!target) return;
-    var open = !target.hidden;
-    target.hidden = open;
-    btn.innerHTML = open ? '展开<br>内容' : '收起<br>内容';
 }
 
 /**

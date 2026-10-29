@@ -30,6 +30,7 @@ app.py — Flask Web 应用主程序
 # ---------------------------------------------------------------------------
 import os                           # 操作系统接口（处理文件路径等）
 import re                           # 正则表达式（行政区简称提取等）
+import random                       # 随机数（首页选介区随机选点用）
 import uuid                         # 生成唯一标识符（UUID，用于防止文件名冲突）
 import json                         # JSON 数据处理（用于批量导入的临时存储）
 from collections import Counter, defaultdict   # 计数与默认字典（声母对比表统计用）
@@ -498,6 +499,9 @@ def reviewer_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         # current_user 是 Flask-Login 提供的，自动指向当前登录的用户
+        # 匿名访客没有 is_reviewer 属性，先判断登录态再判断权限
+        if not current_user.is_authenticated:
+            return redirect(url_for("login", next=request.path))
         if not current_user.is_reviewer:
             flash("您没有审核权限，请联系管理员。", "danger")
             return redirect(url_for("index"))
@@ -533,8 +537,8 @@ def login():
         password = request.form.get("password", "").strip()
         # 身份不再由用户选择：登录后 current_user.is_reviewer 直接取账号自身的属性，
         # 是不是语料贡献人登录进去自然就体现出来了。（原「身份」下拉已按 UI 稿删除）
-        # 记住登录状态（勾了"记住我"则为 True）
-        remember = request.form.get("remember") == "on"
+        # 记住登录状态：用户要求"后台把已登录的人记录下来，下次登录不用重复操作"，
+        # 故一律写 remember cookie（默认有效期 365 天），关闭浏览器再访问仍保持登录。
 
         # 数据验证：账号和密码不能为空
         if not account or not password:
@@ -553,8 +557,12 @@ def login():
             return render_template("login.html")
 
         # 登录成功！
-        # login_user() 会设置浏览器的 cookie，让后续请求都能识别这个用户
-        login_user(user, remember=remember)
+        # login_user() 会设置浏览器的 cookie，让后续请求都能识别这个用户；
+        # remember=True 额外写一个长期 cookie，下次访问不用重复登录。
+        # 同时把最近登录时间写进用户表（"后台记录已登录的人"）。
+        user.last_login_at = datetime.utcnow()
+        db.session.commit()
+        login_user(user, remember=True)
 
         # next 参数：如果用户是因为访问某个需要登录的页面而被跳转过来的，
         # 登录后应该帮他跳回去，而不是总是去首页
@@ -579,7 +587,7 @@ def logout():
 # ============================================================================
 # 路由二：注册（两步流程）
 #   第一步 /register：基本信息（昵称/账号/密码必填；姓名选填；
-#                     邮箱与电话必填其一，电话需短信验证码认证）
+#                     邮箱与电话必填其一；短信验证码功能未接入，不再校验）
 #   第二步 /register/profile：详细信息（出生年月/籍贯/职业/教育等）
 # ============================================================================
 
@@ -605,9 +613,10 @@ def register():
     """
     注册第一步：基本信息。
 
-    三个必填项：昵称、账号、密码。
-    信息验证部分：姓名（选填）、邮箱（与电话必填其一）、
-    电话（必填其一，需短信验证码认证）。
+    必填项：昵称、账号、密码。
+    信息验证：姓名（选填）、邮箱与手机号必填其一（手机号需 11 位数字）。
+    短信验证码：后端未接入短信服务，「获取验证码」按钮点击提示"建设中"，
+    因此这里不再校验验证码（字段保留兼容旧表单，值忽略）。
     保存成功后自动登录并跳转到第二步（/register/profile）。
     """
     if current_user.is_authenticated:
@@ -620,7 +629,7 @@ def register():
         real_name = request.form.get("real_name", "").strip()   # 姓名（选填）
         email = request.form.get("email", "").strip()           # 邮箱
         phone = request.form.get("phone", "").strip()           # 电话
-        sms_code = request.form.get("sms_code", "").strip()     # 短信验证码
+        # sms_code：短信功能未接入（见 docstring），不再读取校验
 
         # =============================================================
         # 三个必填项：昵称 / 账号 / 密码
@@ -645,13 +654,6 @@ def register():
         if phone:
             if len(phone) != 11 or not phone.isdigit():
                 flash("手机号码格式不正确（需 11 位数字）。", "warning")
-                return render_template("register.html")
-            # 电话必须通过短信验证码认证
-            if not sms_code:
-                flash("请填写短信验证码。", "warning")
-                return render_template("register.html")
-            if sms_code != Config.SMS_MOCK_CODE:
-                flash("短信验证码错误。", "danger")
                 return render_template("register.html")
 
         if email and "@" not in email:
@@ -682,7 +684,8 @@ def register():
         db.session.add(user)
         db.session.commit()
 
-        login_user(user)
+        # remember=True：与登录一致，下次访问不用重复操作
+        login_user(user, remember=True)
         flash("基本信息已保存，请继续填写详细信息。", "success")
         return redirect(url_for("register_profile"))
 
@@ -729,6 +732,51 @@ def _profile_pf(user):
     }
 
 
+def _profile_pf_from_form(form):
+    """表单校验失败时保留用户已填内容，避免整页重填。"""
+    return {
+        "birth_month": form.get("birth_month", "").strip(),
+        "native_place": form.get("native_place", "").strip(),
+        "native_place_detail": form.get("native_place_detail", "").strip(),
+        "occupation": form.get("occupation", "").strip(),
+        "education": form.get("education", "").strip(),
+        "childhood_language": form.get("childhood_language", "").strip(),
+        "childhood_caregiver": form.get("childhood_caregiver", "").strip(),
+        "lived_places": _parse_multi_entries(form, "lived"),
+        "languages_spoken": _parse_multi_entries(form, "lang"),
+    }
+
+
+def _contributor_apply_reason(user):
+    """把申请页填写的资料整理成审核页可读的申请说明。"""
+    pf = _profile_pf(user)
+
+    def readable_items(items):
+        values = []
+        for item in items:
+            region = (item.get("region") or "").strip()
+            detail = (item.get("detail") or "").strip()
+            if region or detail:
+                values.append(" ".join(part for part in (region, detail) if part))
+        return "、".join(values) or "未填写"
+
+    native_place = " ".join(filter(None, [
+        pf["native_place"], pf["native_place_detail"],
+    ])) or "未填写"
+    return "\n".join([
+        "申请成为语料贡献人。",
+        "本人已补充以下详细信息，愿参与方言资料的采集、整理与核对。",
+        f"出生年月：{pf['birth_month'] or '未填写'}",
+        f"籍贯：{native_place}",
+        f"职业：{pf['occupation'] or '未填写'}",
+        f"受教育程度：{pf['education'] or '未填写'}",
+        f"幼年语言环境：{pf['childhood_language'] or '未填写'}",
+        f"幼年和谁长大：{pf['childhood_caregiver'] or '未填写'}",
+        f"居住超过三年的地方：{readable_items(pf['lived_places'])}",
+        f"能说的方言：{readable_items(pf['languages_spoken'])}",
+    ])
+
+
 @app.route("/register/profile", methods=["GET", "POST"])
 @login_required
 def register_profile():
@@ -757,44 +805,85 @@ def register_profile():
 
 @app.route("/")
 @app.route("/index")
-@login_required
 def index():
     """
-    主页面 — 用户登录后看到的第一个页面。
+    主页面 — 访客打开网站看到的第一个页面（免登录）。
+
+    【2026-10-19 用户要求】首页不再强制登录：直接展示方言已有内容
+    （统计 + 录音选介 + 入口卡），查看与检索均无需登录；
+    仅「采集 / 个人中心 / 审核」等贡献与管理入口才需要注册登录。
 
     包含两个核心入口：
-      - "我要查询" → 搜索已有方言数据
-      - "我要采集" → 录入新的方言数据
-
-    也展示一些基本统计信息。
+      - "我要查询" → 搜索已有方言数据（免登录）
+      - "我要采集" → 录入新的方言数据（需登录）
     """
     # 统计数据库中的信息量（用于首页展示）
     # 展示库无审核状态，全部词条直接计入；申请库统计待审核数
     stats = {
         "entry_count": Entry.query.count(),
         "user_count": User.query.count(),
+        "audio_count": DialectRecord.query.filter(
+            DialectRecord.audio_file != "").count(),
         "pending_count": (
             AddRequest.query.filter_by(status="pending").count()
             + ModifyRequest.query.filter_by(status="pending").count()
         ),
     }
 
+    # ---- 首页「方言录音选介」（免登录展示，让访客直接听到方言读音）----
+    # 用户 2026-10-20 要求：湖南、湖北、重庆三省各随机挑选一个行政方言区，
+    # 每次刷新随机更换点位、随机更换展示的字（SQL random()，不缓存）。
+    # 纯音频点位（湖北/重庆全部、湖南大部）没有 entry_code 与 IPA：
+    # 有编号 → 卡片链 /index/entry/<code>；无编号 → 回退链该字词条检索页
+    # （这些记录都带 target_id，检索该字能看到该方言点分组）；拼音按
+    # entry_index（有编号）→ entry 表（target_id）兜底取。
+    showcase = []
+    xeyu_region_rows = idx_fetch_all(
+        "select distinct dialect_region from audio_record "
+        "where category = 'single_char' and audio_file != '' "
+        "and (dialect_region like '湖南省%' or dialect_region like '湖北省%' "
+        "or dialect_region like '重庆市%')")
+    regions_by_prov = defaultdict(list)
+    for row in xeyu_region_rows:
+        rg = row["dialect_region"]
+        for prov in XIANG_E_YU_PROVINCES:
+            if rg.startswith(prov):
+                regions_by_prov[prov].append(rg)
+    # 三省各随机一个点位（某省暂无数据则跳过，保证页面不空）
+    picked = [random.choice(regions_by_prov[prov])
+              for prov in XIANG_E_YU_PROVINCES if regions_by_prov[prov]]
+    for rg in picked:  # 列顺序保持 湖南→湖北→重庆
+        recs = idx_fetch_all(
+            "select r.word, r.ipa, r.audio_file, r.entry_code, "
+            "coalesce(ei.pinyin, e.pinyin) as pinyin "
+            "from audio_record r "
+            "left join entry_index ei on ei.code = r.entry_code "
+            "left join entry e on e.id = r.target_id "
+            "where r.category = 'single_char' and r.audio_file != '' "
+            "and r.dialect_region = :rg "
+            "order by random() limit 3", {"rg": rg})
+        if recs:
+            showcase.append({"region": rg, "records": recs})
+
     # 语料贡献者申请相关（首页入口状态）
+    # 注意：匿名访客没有 is_reviewer / id 属性，必须先判断 is_authenticated
     contributor_status = None   # 当前用户的申请状态：pending / approved / rejected / None
-    if current_user.is_reviewer:
-        contributor_status = "is_reviewer"
-    else:
-        my_apply = ContributorApply.query.filter_by(
-            applicant_id=current_user.id
-        ).order_by(ContributorApply.created_at.desc()).first()
-        if my_apply:
-            contributor_status = my_apply.status
+    if current_user.is_authenticated:
+        if current_user.is_reviewer:
+            contributor_status = "is_reviewer"
+        else:
+            my_apply = ContributorApply.query.filter_by(
+                applicant_id=current_user.id
+            ).order_by(ContributorApply.created_at.desc()).first()
+            if my_apply:
+                contributor_status = my_apply.status
     # 待投票的申请数（供语料贡献人查看）
     pending_apply_count = ContributorApply.query.filter_by(status="pending").count()
 
     return render_template(
         "index.html",
         stats=stats,
+        showcase=showcase,
         contributor_status=contributor_status,
         pending_apply_count=pending_apply_count,
     )
@@ -810,8 +899,8 @@ def contributor_apply():
     """
     语料贡献者申请页面。
 
-    普通用户（is_reviewer=0）填写申请原因/个人自述（不少于 100 字）提交申请，
-    申请提交后发送给所有语料贡献者投票。
+    普通用户（is_reviewer=0）按设计稿补充出生年月、籍贯、职业及语言背景后
+    提交申请；资料会同步保存到个人信息，并整理成审核说明供贡献人投票。
     """
     # 已是语料贡献人 → 无需申请
     if current_user.is_reviewer:
@@ -827,10 +916,31 @@ def contributor_apply():
         return redirect(url_for("index"))
 
     if request.method == "POST":
-        reason = request.form.get("reason", "").strip()
-        if len(reason) < 100:
-            flash(f"申请原因/个人自述不能少于 100 字（当前 {len(reason)} 字）。", "warning")
-            return render_template("contributor_apply.html", reason=reason)
+        # 新版申请页提交的是详细资料；保留旧版 reason 直传分支以兼容已有调用。
+        if request.form.get("form_type") == "contributor_apply":
+            birth_month = request.form.get("birth_month", "").strip()
+            native_place = request.form.get("native_place", "").strip()
+            occupation = request.form.get("occupation", "").strip()
+            if not birth_month or not native_place or not occupation:
+                flash("请补充出生年月、籍贯和职业。", "warning")
+                return render_template(
+                    "contributor_apply.html",
+                    pf=_profile_pf_from_form(request.form),
+                )
+
+            _save_profile_detail(current_user, request.form)
+            reason = _contributor_apply_reason(current_user)
+        else:
+            reason = request.form.get("reason", "").strip()
+            if len(reason) < 100:
+                flash(
+                    f"申请原因/个人自述不能少于 100 字（当前 {len(reason)} 字）。",
+                    "warning",
+                )
+                return render_template(
+                    "contributor_apply.html",
+                    pf=_profile_pf(current_user),
+                )
 
         apply = ContributorApply(applicant_id=current_user.id, reason=reason)
         db.session.add(apply)
@@ -838,7 +948,10 @@ def contributor_apply():
         flash("申请已提交，已发送给所有语料贡献人进行投票。", "success")
         return redirect(url_for("index"))
 
-    return render_template("contributor_apply.html", reason="")
+    return render_template(
+        "contributor_apply.html",
+        pf=_profile_pf(current_user),
+    )
 
 
 @app.route("/contributor/review")
@@ -1006,10 +1119,9 @@ def profile():
 # ============================================================================
 
 @app.route("/search", methods=["GET", "POST"])
-@login_required
 def search():
     """
-    搜索页面 — 方言数据的核心查询入口。
+    搜索页面 — 方言数据的核心查询入口（免登录）。
 
     支持两种搜索模式：
       1. 条目搜索：按词条名称搜索
@@ -1022,18 +1134,14 @@ def search():
     # request.args 是 URL 中 ? 后面的参数
     # 比如 /search?mode=ipa → mode 的值为 'ipa'
     search_mode = request.args.get("mode", "entry")  # 默认是条目搜索
+    if search_mode == "compare":
+        return redirect(url_for("mid_compare_regions"))
     # 回显参数（重新选择行政区后回到查询页时保留之前的选择）
     prev_keyword = request.args.get("keyword", "").strip()
     prev_category = request.args.get("category", "").strip()
 
-    # 行政区 → 方言转换表
-    with open(os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "static", "js", "dialect_region_map.json"),
-            encoding="utf-8") as fp:
-        region_map = json.load(fp)
-
-    # ---- 查询区域记忆（session）----
+    # 行政区 → 方言转换表（湘鄂渝过渡地带置顶，用户 2026-10-20 要求）
+    region_map = region_map_priority()
     # URL 带 region 参数 → 更新记忆；否则用 session 里记住的区域，
     # 这样在"按词条/国际音标/拼音"三种搜索之间切换时，当前查询区域保持不变。
     url_region = request.args.get("region", "").strip()
@@ -1063,27 +1171,28 @@ def search():
 
 
 @app.route("/search/select-region")
-@login_required
 def select_region():
     """
     选择查询的行政区 — 条目搜索的第一步。
 
     展示全部行政区（59 个）气泡，点击某个行政区后跳转到查询页面，
     并按该行政区对应的方言进行检索。
+
+    2026-10-20 用户要求：湖南/湖北/重庆（湘鄂渝过渡地带）放在最前面，
+    模板里用 xeyu_count 切出两组并各加一个分组标签。
     """
     # 回显参数（从查询页/结果页跳来时保留关键词与类别）
     prev_keyword = request.args.get("keyword", "").strip()
     prev_category = request.args.get("category", "").strip()
 
-    with open(os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "static", "js", "dialect_region_map.json"),
-            encoding="utf-8") as fp:
-        region_map = json.load(fp)
+    # 行政区表：湘鄂渝置顶（用户 2026-10-20 要求）
+    region_map = region_map_priority()
+    xeyu_count = sum(1 for it in region_map if is_xiang_e_yu_region(it["region"]))
 
     return render_template(
         "select_region.html",
         region_map=region_map,
+        xeyu_count=xeyu_count,
         prev_keyword=prev_keyword,
         prev_category=prev_category,
     )
@@ -1166,9 +1275,161 @@ def load_region_map():
         return json.load(fp)
 
 
+# ---------------------------------------------------------------------------
+# 湘鄂渝过渡地带（项目核心区域：湖南 / 湖北 / 重庆）
+# 用户 2026-10-20 要求（反馈源 bug #5）：
+#   ① 首页选介区三省各随机一个行政方言区，刷新可换点换字；
+#   ② 查询界面「选择行政区」把湘鄂渝放在前面；
+#   ③ 未选行政区时检索结果湘鄂渝优先，并加"湘鄂渝过渡地带"前缀标识。
+# ---------------------------------------------------------------------------
+XIANG_E_YU_PROVINCES = ("湖南省", "湖北省", "重庆市")
+
+
+def is_xiang_e_yu_region(region):
+    """是否湘鄂渝过渡地带（湖南/湖北/重庆）的行政区。"""
+    return any((region or "").startswith(p) for p in XIANG_E_YU_PROVINCES)
+
+
+def _province_rank(region):
+    """省份排序权重：湖南 0 → 湖北 1 → 重庆 2 → 其他 3（供稳定排序用）。"""
+    for i, prov in enumerate(XIANG_E_YU_PROVINCES):
+        if (region or "").startswith(prov):
+            return i
+    return len(XIANG_E_YU_PROVINCES)
+
+
+def region_map_priority():
+    """行政区表，湘鄂渝三省置顶（查询界面「选择行政区」用）。
+
+    湘鄂渝内部按 湖南→湖北→重庆 排（sort 稳定，省内保持原表顺序），
+    其余地区保持原顺序跟在后面。
+    """
+    items = load_region_map()
+    top = [it for it in items if is_xiang_e_yu_region(it["region"])]
+    rest = [it for it in items if not is_xiang_e_yu_region(it["region"])]
+    top.sort(key=lambda it: _province_rank(it["region"]))
+    return top + rest
+
+
+def sort_regions_xiang_e_yu_first(records_by_region):
+    """检索结果按方言点分组时，湘鄂渝过渡地带置顶（未选行政区时生效）。
+
+    入参/出参都是 {方言点名: [记录...]}；湘鄂渝按 湖南→湖北→重庆→名称，
+    其余地区按名称排在后面。Python 3.7+ dict 保序，直接重建即可。
+    """
+    return dict(sorted(
+        records_by_region.items(),
+        key=lambda kv: (_province_rank(kv[0]), kv[0]),
+    ))
+
+
+def _dialect_records_by_region(category, target_id, region="",
+                               region_dialect_type="", dialect_filter=""):
+    """按 category + target_id 读取多态方言记录，并按方言点分组。"""
+    query = DialectRecord.query.filter(
+        DialectRecord.target_id == target_id,
+        DialectRecord.category == category,
+    )
+    if region:
+        from sqlalchemy import or_
+        query = query.filter(
+            or_(
+                DialectRecord.dialect_region == region,
+                DialectRecord.dialect_region.like(region_dialect_type + "%"),
+            )
+        )
+    elif dialect_filter:
+        query = query.filter(
+            DialectRecord.dialect_region.contains(dialect_filter)
+        )
+
+    grouped = {}
+    for rec in query.all():
+        grouped.setdefault(rec.dialect_region, []).append(rec)
+    return sort_regions_xiang_e_yu_first(grouped)
+
+
 def get_ipa_region_set():
     """已有方言记音（dialect_ipa）数据的行政区集合。"""
     return {r for (r,) in db.session.query(DialectIpa.region).distinct().all()}
+
+
+def _region_province_name(region):
+    """从行政区全名中提取省级名称，用于声母对比表选择页分组。"""
+    match = re.match(
+        r"^(.+?(?:省|自治区|特别行政区)|北京市|天津市|上海市|重庆市)",
+        region or "",
+    )
+    return match.group(1) if match else (region or "其他")
+
+
+def load_compare_region_groups():
+    """读取完整行政区总表，并按省份分组、湘鄂渝置顶。"""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(base_dir, "region_map.json"), encoding="utf-8") as fp:
+        raw_items = json.load(fp)
+
+    static_lookup = {item["region"]: item for item in load_region_map()}
+    ipa_regions = get_ipa_region_set()
+    audio_regions = {
+        region for (region,) in db.session.query(
+            DialectRecord.dialect_region
+        ).distinct().all() if region
+    }
+
+    merged = {}
+    for raw in raw_items:
+        region = (raw.get("name") or raw.get("region") or "").strip()
+        if not region:
+            continue
+        fallback = static_lookup.get(region, {})
+        merged[region] = {
+            "region": region,
+            "short_name": raw.get("short_name") or short_region_name(region),
+            "dialect": raw.get("dialect") or fallback.get("dialect", ""),
+            "has_ipa": region in ipa_regions,
+            "has_audio": bool(raw.get("in_audio")) or region in audio_regions,
+        }
+
+    # 兜底：数据库里出现但总表尚未收录的行政区也补齐。
+    for region in sorted(ipa_regions | audio_regions):
+        if region in merged:
+            continue
+        fallback = static_lookup.get(region, {})
+        merged[region] = {
+            "region": region,
+            "short_name": short_region_name(region),
+            "dialect": fallback.get("dialect", ""),
+            "has_ipa": region in ipa_regions,
+            "has_audio": region in audio_regions,
+        }
+
+    grouped = {}
+    province_order = []
+    for item in merged.values():
+        province = _region_province_name(item["region"])
+        if province not in grouped:
+            grouped[province] = []
+            province_order.append(province)
+        grouped[province].append(item)
+
+    ordered_provinces = [
+        province for province in XIANG_E_YU_PROVINCES if province in grouped
+    ]
+    ordered_provinces += [
+        province for province in province_order
+        if province not in XIANG_E_YU_PROVINCES
+    ]
+
+    groups = []
+    for province in ordered_provinces:
+        items = grouped[province]
+        groups.append({
+            "province": province,
+            "items": items,
+            "active_count": sum(1 for item in items if item["has_ipa"]),
+        })
+    return groups
 
 
 def build_shengmu_table(region):
@@ -1252,22 +1513,11 @@ def build_shengmu_table(region):
             continue
         max_rows = max(len(s["readings"]) for s in subs)
 
-        # 逐组解析：每个母取读法最多的那一档，列几个例字
-        examples = []
-        for s in subs:
-            top = s["readings"][0]
-            examples.append({
-                "label": s["label"],
-                "sheng": top["sheng"],
-                "count": top["count"],
-                "sample": top["words"][:6],
-            })
         groups.append({
             "name": gname,
             "note": GROUP_NOTES.get(gname, ""),
             "subs": subs,
             "max_rows": max_rows,
-            "examples": examples,
         })
 
     return {
@@ -1296,10 +1546,23 @@ def short_region_name(region):
     return name or region
 
 
+@app.route("/mid-compare")
+def mid_compare_regions():
+    """声母对比表：完整行政区选择页（免登录）。"""
+    province_groups = load_compare_region_groups()
+    total_regions = sum(len(group["items"]) for group in province_groups)
+    active_regions = sum(group["active_count"] for group in province_groups)
+    return render_template(
+        "mid_compare_regions.html",
+        province_groups=province_groups,
+        total_regions=total_regions,
+        active_regions=active_regions,
+    )
+
+
 @app.route("/mid-compare/<region>")
-@login_required
 def mid_compare(region):
-    """古今声母对比表 —— 展示某个行政区的表格。"""
+    """古今声母对比表 —— 展示某个行政区的表格（免登录）。"""
     data = build_shengmu_table(region)
     dialect = ""
     for item in load_region_map():
@@ -1317,10 +1580,9 @@ def mid_compare(region):
 
 
 @app.route("/mid-compare/<region>/detail")
-@login_required
 def mid_compare_detail(region):
     """
-    下钻：点击表中的某个数字后，列出所有符合条件的「字 + 完整 IPA + 中古音地位」。
+    下钻：点击表中的某个数字后，列出所有符合条件的「字 + 完整 IPA + 中古音地位」（免登录）。
 
     参数：niu（中古母）、pz（平/仄，空表示不分）、sheng（现代声母）
     """
@@ -1367,7 +1629,6 @@ def mid_compare_detail(region):
 
 
 @app.route("/search/clear-region")
-@login_required
 def clear_region():
     """清除当前所选行政区（回到无筛选状态）。
 
@@ -1385,7 +1646,6 @@ def clear_region():
 
 
 @app.route("/search/entry")
-@login_required
 def search_entry():
     """
     执行"条目搜索"。
@@ -1412,7 +1672,9 @@ def search_entry():
     region = request.args.get("region", "").strip()           # 行政区（用户选择的查询范围，如"内蒙古自治区赤峰市"）
     page = request.args.get("page", 1, type=int)              # 当前页码
 
-    if not keyword:
+    if not keyword and category != "long_text":
+        # 长篇语料例外（用户 2026-10-17 要求）：关键词为空时列出全部长篇语料，
+        # 便于直接浏览篇名并点开内容；其它类别仍要求输入关键词。
         flash("请输入要搜索的内容。", "warning")
         return redirect(url_for("search"))
 
@@ -1425,6 +1687,7 @@ def search_entry():
         region_map = json.load(fp)
 
     region_info = None  # {"region": 行政区, "dialect": 方言区全称, "type": 方言大类}
+    region_dialect_type = ""
     if region:
         for item in region_map:
             if item["region"] == region:
@@ -1474,6 +1737,8 @@ def search_entry():
                 if rec.dialect_region not in records_by_region:
                     records_by_region[rec.dialect_region] = []
                 records_by_region[rec.dialect_region].append(rec)
+            # 湘鄂渝过渡地带优先置顶（用户 2026-10-20 要求）
+            records_by_region = sort_regions_xiang_e_yu_first(records_by_region)
             results.append({
                 "type": "entry",
                 "entry": entry,
@@ -1485,24 +1750,40 @@ def search_entry():
         for p in Phrase_Raw.query.filter(
             Phrase_Raw.word.contains(keyword)
         ).order_by(Phrase_Raw.id).all():
-            results.append({"type": "phrase", "phrase": p})
+            results.append({
+                "type": "phrase",
+                "phrase": p,
+                "records_by_region": _dialect_records_by_region(
+                    "phrase", p.id, region, region_dialect_type, dialect_filter
+                ),
+            })
 
     # ---- 3. 句子表（sentence_raw）----
     if search_sentence_tbl:
         for s in Sentence_Raw.query.filter(
             Sentence_Raw.word.contains(keyword)
         ).order_by(Sentence_Raw.id).all():
-            results.append({"type": "sentence", "sentence": s})
+            results.append({
+                "type": "sentence",
+                "sentence": s,
+                "records_by_region": _dialect_records_by_region(
+                    "sentence", s.id, region, region_dialect_type, dialect_filter
+                ),
+            })
 
     # ---- 4. 长篇语料表（passage_raw）----
     if search_passage_tbl:
-        # 按 标题 或 内容 模糊匹配
-        for p in Passage_Raw.query.filter(
-            db.or_(
-                Passage_Raw.topic.contains(keyword),
-                Passage_Raw.content.contains(keyword),
+        # 按 标题 或 内容 模糊匹配；
+        # 关键词为空（长篇语料类别的特例）→ 不过滤，列出全部长篇语料
+        passage_query = Passage_Raw.query
+        if keyword:
+            passage_query = passage_query.filter(
+                db.or_(
+                    Passage_Raw.topic.contains(keyword),
+                    Passage_Raw.content.contains(keyword),
+                )
             )
-        ).order_by(Passage_Raw.id).all():
+        for p in passage_query.order_by(Passage_Raw.id).all():
             # 关联方言记录（语篇音频：category="passage"）
             records_query = DialectRecord.query.filter(
                 DialectRecord.target_id == p.id,
@@ -1521,6 +1802,8 @@ def search_entry():
                 if rec.dialect_region not in records_by_region:
                     records_by_region[rec.dialect_region] = []
                 records_by_region[rec.dialect_region].append(rec)
+            # 湘鄂渝过渡地带优先置顶（与单字检索一致）
+            records_by_region = sort_regions_xiang_e_yu_first(records_by_region)
             results.append({
                 "type": "passage",
                 "passage": p,
@@ -1543,6 +1826,8 @@ def search_entry():
         region_info=region_info,
         region_map=region_map,
         region_dialect_map={item["region"]: item["dialect"] for item in region_map},
+        # 未选行政区时，湘鄂渝分组加"湘鄂渝过渡地带"前缀标识（用户 2026-10-20 要求）
+        show_xeyu_tag=region_info is None,
         total=total,
         page=page,
         pages=pages,
@@ -1552,7 +1837,6 @@ def search_entry():
 
 
 @app.route("/search/pinyin")
-@login_required
 def search_pinyin():
     """
     执行"按拼音检索"。
@@ -1567,31 +1851,37 @@ def search_pinyin():
          （如输入 w+o → 目标 wo，pinyin_no_tone='wo'（由 wǒ 自动维护）命中，
           无论库里声韵调拆成 空声母+uo 还是 w+o 都能找到）
     """
+    pinyin_query = request.args.get("pinyin", "").strip()
     shengmu = request.args.get("shengmu", "").strip()
     yunmu = request.args.get("yunmu", "").strip()
 
-    if not shengmu or not yunmu:
+    if not pinyin_query and (not shengmu or not yunmu):
         flash("请输入声母和韵母。", "warning")
         return redirect(url_for("search", mode="pinyin"))
 
-    # ü 输入兼容：普通键盘打不出 ü，按输入法惯例允许用 v 代替（n+v → nü）
-    yunmu = yunmu.replace("v", "ü")
-    shengmu = shengmu.replace("v", "ü")
+    if pinyin_query:
+        query_text = pinyin_query.replace("v", "ü")
+        target = strip_tone(query_text.replace(" ", "").replace("'", ""))
+        entries = Entry.query.filter(Entry.pinyin_no_tone == target).all()
+    else:
+        # ü 输入兼容：普通键盘打不出 ü，按输入法惯例允许用 v 代替（n+v → nü）
+        yunmu = yunmu.replace("v", "ü")
+        shengmu = shengmu.replace("v", "ü")
+        query_text = shengmu + yunmu
 
-    # 目标无调拼音（如 w+o → wo；t+ian → tian）
-    target = strip_tone(shengmu + yunmu)
+        # 目标无调拼音（如 w+o → wo；t+ian → tian）
+        target = strip_tone(shengmu + yunmu)
 
-    # 一条 SQL 同时匹配两种方式（走 pinyin_no_tone 索引，避免全表扫描）：
-    #   ① 精确匹配：声韵调字段完全一致
-    #   ② 拼音无调匹配：pinyin_no_tone == 目标（如 wǒ->wo 命中 w+o，
-    #      无论库里声韵调拆成 空声母+uo 还是 w+o 都能找到）
-    from sqlalchemy import or_
-    entries = Entry.query.filter(
-        or_(
-            db.and_(Entry.shengmu == shengmu, Entry.yunmu == yunmu),
-            Entry.pinyin_no_tone == target,
-        )
-    ).all()
+        # 一条 SQL 同时匹配两种方式（走 pinyin_no_tone 索引，避免全表扫描）：
+        #   ① 精确匹配：声韵调字段完全一致
+        #   ② 拼音无调匹配：pinyin_no_tone == 目标
+        from sqlalchemy import or_
+        entries = Entry.query.filter(
+            or_(
+                db.and_(Entry.shengmu == shengmu, Entry.yunmu == yunmu),
+                Entry.pinyin_no_tone == target,
+            )
+        ).all()
 
     # 按声调排序：55(一声) → 35(二声) → 214(三声) → 51(四声)，其余排后，再按字排序
     tone_order = {"55": 0, "35": 1, "214": 2, "51": 3}
@@ -1610,6 +1900,7 @@ def search_pinyin():
         "search_pinyin_results.html",
         shengmu=shengmu,
         yunmu=yunmu,
+        search_term=query_text,
         total=len(entries),
         entries=entries,
         groups=groups,
@@ -1618,11 +1909,9 @@ def search_pinyin():
 
 
 @app.route("/search/homophone")
-@login_required
-@reviewer_required
 def search_homophone():
     """
-    同音字表 — 仅语料贡献人可见。
+    同音字表 — 免登录开放（2026-10-19 起由"仅语料贡献人"改为公开）。
 
     按「韵母 → 声母 → 声调」三层结构展示同音字（不按拼音）：
       第一层：韵母（如 u/i/a/ie/uan...）—— 大组
@@ -1701,7 +1990,6 @@ def search_homophone():
 
 
 @app.route("/search/ipa")
-@login_required
 def search_ipa():
     """
     执行"国际音标（IPA）搜索" — 用于同音字研究。
@@ -1744,12 +2032,47 @@ def search_ipa():
         # 在指定方言区内搜索
         query = query.filter(DialectRecord.dialect_region.in_(regions))
 
-    # 分页
-    records_page = query.order_by(DialectRecord.dialect_region).paginate(
-        page=page,
-        per_page=app.config["ITEMS_PER_PAGE"],
-        error_out=False,
-    )
+    # 先按「字 + 方言点 + IPA」去重，再在内存中分页。
+    # 底层同一条读音可能挂到多个同字词条上，直接按记录分页会出现重复卡片。
+    record_rows = query.order_by(
+        DialectRecord.dialect_region,
+        DialectRecord.target_id,
+        DialectRecord.ipa,
+    ).all()
+    entry_ids = {r.target_id for r in record_rows}
+    entry_map = {
+        entry.id: entry
+        for entry in Entry.query.filter(Entry.id.in_(entry_ids)).all()
+    } if entry_ids else {}
+
+    unique_items = []
+    seen_cards = set()
+    for record in record_rows:
+        entry = entry_map.get(record.target_id)
+        if not entry:
+            continue
+        key = (entry.word, record.dialect_region, record.ipa)
+        if key in seen_cards:
+            continue
+        seen_cards.add(key)
+        unique_items.append({"record": record, "entry": entry})
+
+    per_page = app.config["ITEMS_PER_PAGE"]
+    total = len(unique_items)
+    pages = max(1, (total + per_page - 1) // per_page)
+    page = min(max(1, page), pages)
+    start = (page - 1) * per_page
+    ipa_items = unique_items[start:start + per_page]
+    pagination = {
+        "page": page,
+        "pages": pages,
+        "total": total,
+        "per_page": per_page,
+        "has_prev": page > 1,
+        "has_next": page < pages,
+        "prev_num": page - 1,
+        "next_num": page + 1,
+    }
 
     # 获取所有方言区列表（用于搜索界面的下拉选项）
     all_regions = [
@@ -1760,12 +2083,6 @@ def search_ipa():
         .all()
     ]
 
-    # 多态关联：为每条方言记录附加对应的词条对象（按 target_id 查 entry 表）
-    ipa_items = [
-        {"record": r, "entry": Entry.query.get(r.target_id)}
-        for r in records_page.items
-    ]
-
     return render_template(
         "search_ipa_results.html",
         records=ipa_items,
@@ -1774,7 +2091,7 @@ def search_ipa():
         search_scope=search_scope,
         selected_regions=regions,
         all_regions=all_regions,
-        pagination=records_page,
+        pagination=pagination,
     )
 
 
@@ -1782,11 +2099,41 @@ def search_ipa():
 # 路由六：词条详情页
 # ============================================================================
 
+
+def _back_to_search_url(fallback):
+    """「返回搜索」的目标地址：优先回到来路，否则用 fallback。
+
+    典型场景（用户 2026-10-16 提出）：按拼音检索 → 点某个字进词条详情 →
+    点「返回搜索」应该回到**刚才的拼音检索结果页**，而不是跳到词条搜索表单。
+
+    接受同源的搜索页或声母对比表明细页 Referer：
+      · 同源校验 → 防止被利用做开放重定向；
+      · /search* → 覆盖 /search/pinyin、/search/entry、/search?mode=... 等搜索页，
+                    同时排除 /entry/<id>/edit 之类非搜索页面；
+      · /mid-compare/<region>/detail → 从声母数字下钻进入单字后，返回按钮回到明细页。
+    """
+    ref = request.referrer or ""
+    if ref:
+        try:
+            from urllib.parse import urlparse
+            p = urlparse(ref)
+        except ValueError:
+            p = None
+        is_search_source = p and p.path.startswith("/search")
+        is_compare_detail_source = (
+            p and p.path.startswith("/mid-compare/")
+            and p.path.endswith("/detail")
+        )
+        if p and (not p.netloc or p.netloc == request.host) \
+                and (is_search_source or is_compare_detail_source):
+            return ref
+    return fallback
+
+
 @app.route("/entry/<int:entry_id>")
-@login_required
 def entry_detail(entry_id):
     """
-    词条详情页 — 显示某个词条在各方言区的全部读音信息。
+    词条详情页 — 显示某个词条在各方言区的全部读音信息（免登录）。
 
     URL 中的 <int:entry_id> 是动态参数：
       /entry/3  → entry_id = 3
@@ -1821,12 +2168,19 @@ def entry_detail(entry_id):
         if rec.dialect_region not in records_by_region:
             records_by_region[rec.dialect_region] = []
         records_by_region[rec.dialect_region].append(rec)
+    # 湘鄂渝过渡地带置顶 + 前缀标识（与搜索结果页一致；_test_detail_maps_to_search
+    # 的 B2 断言要求两页分组条逐字相同，故这里同样传 show_xeyu_tag）
+    records_by_region = sort_regions_xiang_e_yu_first(records_by_region)
 
     return render_template(
         "entry_detail.html",
         entry=entry,
         records_by_region=records_by_region,
         region_dialect_map={item["region"]: item["dialect"] for item in region_map},
+        show_xeyu_tag=True,
+        # 「返回搜索」：优先回到来路（如刚才的拼音检索结果页），来路不可用才回退到词条搜索
+        back_url=_back_to_search_url(
+            url_for("search", mode="entry", keyword=entry.word, category="single_char")),
     )
 
 
@@ -2584,10 +2938,10 @@ def correction():
 # ============================================================================
 
 @app.route("/audio/<path:filename>")
-@login_required
 def serve_audio(filename):
     """
-    提供音频文件访问。
+    提供音频文件访问（免登录播放 —— 2026-10-19 用户要求"不用登录也可以查看"，
+    搜索结果/词条详情/首页选介的播放器都走这里，故不对匿名访客关闭）。
 
     支持两类路径：
       - single_audio/... / passage_audio/...（导入的单字/语篇音频，相对项目根目录）
@@ -2596,9 +2950,8 @@ def serve_audio(filename):
     安全考虑：
       这里的音频都是方言调查录音，属于敏感个人信息（声纹）。
       在正式部署时，应该：
-        1. 加上登录验证（@login_required）
-        2. 记录每次访问日志（谁、什么时候、听了什么）
-        3. 考虑加上水印/签名防止滥用
+        1. 记录每次访问日志（谁、什么时候、听了什么）
+        2. 考虑加上水印/签名防止滥用
       MVP 阶段为了开发调试方便，暂时不做限制。
     """
     if filename.startswith("single_audio/") or filename.startswith("passage_audio/"):
@@ -2613,10 +2966,9 @@ def serve_audio(filename):
 # ============================================================================
 
 @app.route("/api/regions")
-@login_required
 def api_regions():
     """
-    提供方言区列表的 JSON API。
+    提供方言区列表的 JSON API（免登录 —— 公开搜索页的方言区多选列表用它）。
 
     用途：
       前端 JavaScript 通过 AJAX 调用这个接口，

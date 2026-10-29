@@ -7,12 +7,13 @@ search.html — 方言数据查询（搜索主页）
   · 「搜索页面——IPA」       → mode=ipa（国际音标搜索）
   · 「搜索页面——拼音」      → mode=pinyin（拼音搜索）
   · 「搜索页面——同音字表」  → 独立路由 /search/homophone（见 search_homophone.html）
+  · 「声母对比表」            → 独立路由 /mid-compare
 
 页面结构（自上而下）：
   1. 顶栏右侧「返回首页」按钮（覆盖 nav_actions 区块）
-  2. 页标题「方言数据查询」+ 4 个页签（片段 _search_tabs.html）
+  2. 页标题「方言数据查询」+ 5 个页签（片段 _search_tabs.html）
   3. 当前页签对应的表单面板
-     词条：词条类型 + 搜索内容 + 方言区筛选 +「选择行政区」滚动气泡框
+     词条：词条类型 + 搜索内容 + 方言区筛选 +「选择行政区」省份行（点省弹悬浮菜单选城市）
      IPA ：国际音标输入 + IPA 键盘 + 匹配模式 + 搜索范围 + 提交
      拼音：声母 / 韵母 + 规则提示 + 开始检索
 
@@ -21,9 +22,9 @@ search.html — 方言数据查询（搜索主页）
 -->
 {% extends "base.html" %}
 
-{# 未知模式（如历史遗留的 mode=compare）回落到词条搜索，避免出现空面板。
+{# 未知模式回落到词条搜索，避免出现空面板。
    放在顶层，content 与 extra_scripts 两个区块都能读到。 #}
-{% set mode = search_mode if search_mode in ('entry', 'ipa', 'pinyin', 'compare') else 'entry' %}
+{% set mode = search_mode if search_mode in ('entry', 'ipa', 'pinyin') else 'entry' %}
 
 {% block title %}方言数据查询 · 汉语方言采录展示平台{% endblock %}
 
@@ -44,7 +45,7 @@ search.html — 方言数据查询（搜索主页）
     {% if mode == 'entry' %}
     <!-- ================================================================
     画板「搜索页面——词条」
-    词条类型 → 搜索内容 → 方言区筛选 → 选择行政区（滚动气泡）
+    词条类型 → 搜索内容 → 方言区筛选 → 选择行政区（省份行 + 悬浮菜单）
     两行输入各自带「搜索」按钮，共用同一个表单
     ================================================================ -->
     <form class="s-panel s-panel--entry" action="{{ url_for('search_entry') }}" method="GET">
@@ -91,58 +92,232 @@ search.html — 方言数据查询（搜索主页）
             <button type="submit" class="s-btn-inline">搜索</button>
         </div>
 
-        <!-- 选择行政区（可选）：框内气泡可滚动，点选后点搜索生效 -->
-        <div class="s-regionbox">
+        <!-- 选择行政区（可选）：一行省份按钮，点某省弹出悬浮菜单，菜单内滚动点选城市，点完菜单消失 -->
+        <div class="s-regionbox s-regionbox--prov">
             <div class="s-regionbox-head">
                 <span class="s-label">选择行政区（可选）</span>
-                <span class="s-hint-mini">选择后点击搜索</span>
+                <span class="s-hint-mini">点击省份按钮，在弹出的菜单中选城市</span>
                 {% if prev_region %}
                 <!-- 已选行政区时给出清除入口：/search/clear-region 会清掉 session 记忆 -->
-                <a class="s-hint-mini s-clear"
+                <a class="s-hint-mini s-clear" id="clearServer"
                    href="{{ url_for('clear_region', mode='entry', keyword=prev_keyword, category=prev_category) }}">清除「{{ prev_region }}」</a>
                 {% endif %}
+                <!-- JS 托管的清除入口：客户端新选/改选行政区后出现（无 JS 时退回上面的服务端链接） -->
+                <a class="s-hint-mini s-clear" id="clearJs" href="javascript:void(0)" style="display:none">清除</a>
             </div>
-            <div class="s-regionbox-body" id="regionChips">
-                {% for item in region_map %}
-                <button type="button"
-                        class="s-chip{% if prev_region == item.region %} is-on{% endif %}"
-                        data-region="{{ item.region }}"
-                        title="对应方言：{{ item.dialect }}">{{ item.region }}</button>
-                {% endfor %}
+            <div class="s-regionbox-body">
+                <!-- 省份按钮行（只一行，放不下可横向滚动） -->
+                <div class="s-provrow" id="provRow"></div>
             </div>
+        </div>
+
+        <!-- 悬浮菜单（点省份按钮弹出；JS 初始化时挂到 body 下，避免被父级裁切） -->
+        <div class="s-provmenu" id="provMenu" hidden>
+            <div class="s-provmenu-head">
+                <span class="s-provmenu-title" id="provMenuTitle">省份</span>
+                <span class="s-provmenu-close" id="provMenuClose" role="button" tabindex="0" title="关闭">×</span>
+            </div>
+            <div class="s-provmenu-body" id="provMenuBody"></div>
+        </div>
+
+        <!-- 全量行政区数据：JS 据此生成省份行与菜单（仅数据源，不参与表单提交） -->
+        <div id="regionData" hidden>
+            {% for item in region_map %}
+            <span data-region="{{ item.region }}" data-dialect="{{ item.dialect }}"></span>
+            {% endfor %}
         </div>
     </form>
 
     <script>
     /**
-     * 行政区气泡点选：
-     *   点一个气泡 → 写入隐藏字段 region_input（表单提交时带上）
-     *              → 高亮该气泡、取消其它气泡的高亮
-     *   再点一次同一个气泡 = 取消选择（恢复“不限定行政区”）
+     * 行政区选择（省份行 + 悬浮菜单）：
+     *   渲染   全量行政区按省分组 → 一行省份按钮（带数量角标）
+     *   点省   弹出悬浮菜单（相对按钮定位，超出屏幕自动翻转/收缩）
+     *   菜单内 可滚动，点城市 → 写入隐藏字段 region_input、高亮对应省按钮
+     *   消失   点完城市 / 点 × / 点空白处 / Esc / 页面滚动 均关闭菜单
+     *   再点一次已选城市 = 取消选择（恢复“不限定行政区”）
      */
     (function () {
-        var box = document.getElementById('regionChips');
         var hidden = document.getElementById('region_input');
-        if (!box || !hidden) return;
+        var row = document.getElementById('provRow');
+        var menu = document.getElementById('provMenu');
+        var menuTitle = document.getElementById('provMenuTitle');
+        var menuBody = document.getElementById('provMenuBody');
+        var menuClose = document.getElementById('provMenuClose');
+        var dataBox = document.getElementById('regionData');
+        var clearJs = document.getElementById('clearJs');
+        var clearServer = document.getElementById('clearServer');
+        if (!hidden || !row || !menu || !dataBox) return;
 
-        box.addEventListener('click', function (event) {
+        // 自治区/特别行政区用通称，其余去掉“省/市”后缀
+        var SHORT = {
+            '内蒙古自治区': '内蒙古', '宁夏回族自治区': '宁夏', '广西壮族自治区': '广西',
+            '新疆维吾尔自治区': '新疆', '西藏自治区': '西藏',
+            '北京市': '北京', '天津市': '天津', '上海市': '上海', '重庆市': '重庆',
+            '香港特别行政区': '香港', '澳门特别行政区': '澳门'
+        };
+        function shortOf(prov) {
+            return SHORT[prov] || prov.replace(/(省|市)$/, '');
+        }
+        // “湖北省黄石市大冶市” → 湖北省 / 黄石市大冶市
+        // “重庆市万州区” → 重庆市 / 万州区（直辖市按省级前缀拆）
+        function splitRegion(name) {
+            var m = name.match(/^(.*?(?:省|自治区|特别行政区))(.*)$/);
+            if (m) return { prov: m[1], rest: m[2] || m[1] };
+            var d = name.match(/^(北京市|天津市|上海市|重庆市)(.*)$/);
+            if (d) return { prov: d[1], rest: d[2] || d[1] };
+            return { prov: name, rest: name };
+        }
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        // ---- 收集数据，按省分组（保持 region_map 原有顺序）----
+        var groups = [], index = {};
+        Array.prototype.forEach.call(dataBox.querySelectorAll('[data-region]'), function (el) {
+            var name = el.getAttribute('data-region');
+            var sp = splitRegion(name);
+            if (!index[sp.prov]) {
+                index[sp.prov] = { prov: sp.prov, items: [] };
+                groups.push(index[sp.prov]);
+            }
+            index[sp.prov].items.push({ region: name, dialect: el.getAttribute('data-dialect') || '' });
+        });
+        if (!groups.length) return;
+
+        // ---- 渲染省份按钮行 ----
+        function hasCurrent(g) {
+            return g.items.some(function (it) { return it.region === hidden.value; });
+        }
+        groups.forEach(function (g) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 's-prov' + (hasCurrent(g) ? ' is-on' : '');
+            b.setAttribute('data-prov', g.prov);
+            b.title = g.prov + '（' + g.items.length + ' 个行政区）';
+            b.innerHTML = escapeHtml(shortOf(g.prov)) +
+                          '<i class="s-prov-n">' + g.items.length + '</i>';
+            row.appendChild(b);
+        });
+        syncClear();   // 初始态：session 里带的已选行政区也要显示清除入口
+
+        // ---- 「清除」入口：JS 接管后只保留一个，且文案跟随当前选择 ----
+        // 无 JS 时页面仍保留服务端渲染的 clearServer 链接（走 /search/clear-region）
+        function syncClear() {
+            if (clearServer) clearServer.style.display = 'none';
+            if (!clearJs) return;
+            var v = hidden.value;
+            clearJs.style.display = v ? '' : 'none';
+            clearJs.textContent = v ? '清除「' + v + '」' : '清除';
+        }
+        if (clearJs) {
+            clearJs.addEventListener('click', function () {
+                hidden.value = '';
+                row.querySelectorAll('.s-prov').forEach(function (el) {
+                    el.classList.remove('is-on');
+                });
+                syncClear();
+            });
+        }
+
+        // ---- 悬浮菜单开关 ----
+        document.body.appendChild(menu);   // 挂到 body，避开父级 overflow 裁切
+        var openBtn = null;
+
+        function closeMenu() {
+            menu.hidden = true;
+            if (openBtn) openBtn.classList.remove('is-open');
+            openBtn = null;
+            document.removeEventListener('click', onDocClick, true);
+            document.removeEventListener('keydown', onKey, true);
+            window.removeEventListener('scroll', onPageScroll, true);
+            window.removeEventListener('resize', closeMenu);
+        }
+        function onKey(e) { if (e.key === 'Escape') closeMenu(); }
+        function onDocClick(e) {
+            if (!menu.contains(e.target) && !row.contains(e.target)) closeMenu();
+        }
+        function onPageScroll(e) {
+            // 菜单内滚动不关菜单；e.target 可能不是 Node（如派发到 window 的事件），需守卫
+            var t = e.target;
+            if (t && t.nodeType && menuBody.contains(t)) return;
+            closeMenu();
+        }
+
+        function openMenu(g, btn) {
+            menuTitle.textContent = g.prov;
+            menuBody.innerHTML = '';
+            g.items.forEach(function (it) {
+                var c = document.createElement('button');
+                c.type = 'button';
+                c.className = 's-chip' + (it.region === hidden.value ? ' is-on' : '');
+                c.setAttribute('data-region', it.region);
+                c.title = '对应方言：' + (it.dialect || '未知');
+                c.textContent = it.region;
+                menuBody.appendChild(c);
+            });
+            menu.hidden = false;
+
+            // 定位：按钮下方；右溢出左移，下溢出上翻
+            var r = btn.getBoundingClientRect();
+            var mw = menu.offsetWidth, mh = menu.offsetHeight;
+            var left = Math.min(r.left, window.innerWidth - mw - 12);
+            var top = r.bottom + 6;
+            if (top + mh > window.innerHeight - 10) top = r.top - mh - 6;
+            menu.style.left = Math.max(8, left) + 'px';
+            menu.style.top = Math.max(8, top) + 'px';
+
+            menuBody.scrollTop = 0;
+            var on = menuBody.querySelector('.is-on');
+            if (on) on.scrollIntoView({ block: 'nearest' });
+
+            openBtn = btn;
+            btn.classList.add('is-open');
+            // 延时挂全局监听，避免本次 click 立刻触发关闭
+            setTimeout(function () {
+                document.addEventListener('click', onDocClick, true);
+                document.addEventListener('keydown', onKey, true);
+                window.addEventListener('scroll', onPageScroll, true);
+                window.addEventListener('resize', closeMenu);
+            }, 0);
+        }
+
+        row.addEventListener('click', function (event) {
+            var btn = event.target.closest('.s-prov');
+            if (!btn) return;
+            var g = index[btn.getAttribute('data-prov')];
+            if (openBtn === btn) { closeMenu(); return; }
+            if (openBtn) openBtn.classList.remove('is-open');
+            openMenu(g, btn);
+        });
+
+        // ---- 菜单内点选城市：写入隐藏字段 → 同步高亮 → 菜单消失 ----
+        menuBody.addEventListener('click', function (event) {
             var chip = event.target.closest('.s-chip');
             if (!chip) return;
-
             var region = chip.getAttribute('data-region');
             var already = chip.classList.contains('is-on');
 
-            // 先清空全部高亮，再按需点亮
-            box.querySelectorAll('.s-chip').forEach(function (el) {
+            hidden.value = already ? '' : region;
+            menuBody.querySelectorAll('.s-chip').forEach(function (el) {
                 el.classList.remove('is-on');
             });
+            if (!already) chip.classList.add('is-on');
+            row.querySelectorAll('.s-prov').forEach(function (el) {
+                el.classList.toggle('is-on', !already &&
+                    index[el.getAttribute('data-prov')].items.some(function (it) {
+                        return it.region === region;
+                    }));
+            });
+            syncClear();
+            closeMenu();
+        });
 
-            if (already) {
-                hidden.value = '';           // 再点一次 = 取消选择
-            } else {
-                chip.classList.add('is-on');
-                hidden.value = region;
-            }
+        menuClose.addEventListener('click', closeMenu);
+        menuClose.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeMenu(); }
         });
     })();
     </script>
@@ -244,28 +419,6 @@ search.html — 方言数据查询（搜索主页）
         </div>
     </form>
 
-    {% elif mode == 'compare' %}
-    <!-- ================================================================
-    声母对比表：新版四页签设计稿未收录入口，这里保留原功能，
-    套用同一套外壳，点击行政区进入 /mid-compare/<行政区>
-    ================================================================ -->
-    {% set ns = namespace(has=0) %}
-    {% for item in region_map %}{% if item.region in ipa_regions %}{% set ns.has = ns.has + 1 %}{% endif %}{% endfor %}
-    <div class="s-panel">
-        <p class="s-note" style="margin-top:0;">
-            古今声母对比表：行政区共 {{ region_map|length }} 个，
-            其中 <strong>{{ ns.has }}</strong> 个已有方言记音数据（可查看对比表）。
-        </p>
-        <div class="s-regionbox">
-            <div class="s-regionbox-body">
-                {% for item in region_map %}
-                <a class="s-chip{% if item.region in ipa_regions %} is-on{% endif %}"
-                   href="{{ url_for('mid_compare', region=item.region) }}"
-                   title="方言归属：{{ item.dialect }}{% if item.region not in ipa_regions %}（暂无方言记音数据）{% endif %}">{{ item.region }}</a>
-                {% endfor %}
-            </div>
-        </div>
-    </div>
     {% endif %}
 </div>
 {% endblock %}

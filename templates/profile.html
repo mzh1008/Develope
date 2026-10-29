@@ -14,6 +14,10 @@ profile.html — 个人中心
 （birthYear/birthMonth/region-province/livedList/langList…），
 所以 _profile_form_js.html 不用改逻辑即可继续驱动三级联动与多条目增删。
 尺寸一律 calc(N * var(--u))，N 为设计稿实测的设计 px（见 style.css 第 27 节）。
+
+【2026-10-17 只读/编辑切换】进入页面两个表单均为只读（is-readonly + 字段 disabled）；
+点「修改」→ 按钮变「保存修改」、本表单解锁；点「保存修改」→ 提交，重载后回到只读。
+页尾脚本负责切换；动态多条目行的初始禁用由 _profile_form_js 的 PROFILE_READONLY 处理。
 ============================================================================
 -->
 {% extends "base.html" %}
@@ -31,7 +35,9 @@ profile.html — 个人中心
     <div class="pf-grid">
         <div class="pf-row1">
             <!-- ==================== 基本信息 ==================== -->
-            <form class="pf-card pf-card--basic" method="POST" action="{{ url_for('profile') }}">
+            <!-- pf-form is-readonly：进入页面只读；点「修改」解锁（见页尾脚本） -->
+            <form class="pf-card pf-card--basic pf-form is-readonly" method="POST"
+                  action="{{ url_for('profile') }}" id="basicForm">
                 <h2 class="pf-card-title">基本信息</h2>
                 <h2 class="pf-card-title pf-card-title--mid">修改密码</h2>
                 <p class="pf-hint">如需修改密码，请先输入旧密码</p>
@@ -39,7 +45,7 @@ profile.html — 个人中心
                 <div class="pf-fields">
                     <label class="pf-label" for="pfUsername">用户姓名</label>
                     <input class="pf-chip" type="text" id="pfUsername" name="username"
-                           value="{{ current_user.username }}">
+                           value="{{ current_user.username }}" disabled>
 
                     <label class="pf-label" for="pfAccount">账号</label>
                     <input class="pf-chip" type="text" id="pfAccount"
@@ -47,20 +53,20 @@ profile.html — 个人中心
 
                     <label class="pf-label" for="pfPhone">手机号</label>
                     <input class="pf-chip" type="tel" id="pfPhone" name="phone"
-                           value="{{ current_user.phone or '' }}" placeholder="未绑定">
+                           value="{{ current_user.phone or '' }}" placeholder="未绑定" disabled>
                 </div>
 
                 <div class="pf-fields pf-fields--right">
                     <label class="pf-label" for="pfOldPwd">旧密码</label>
                     <input class="pf-chip" type="password" id="pfOldPwd" name="old_password"
-                           autocomplete="current-password">
+                           autocomplete="current-password" disabled>
 
                     <label class="pf-label" for="pfNewPwd">新密码</label>
                     <input class="pf-chip" type="password" id="pfNewPwd" name="new_password"
-                           autocomplete="new-password">
+                           autocomplete="new-password" disabled>
                 </div>
 
-                <button type="submit" class="pf-btn">保存修改</button>
+                <button type="submit" class="pf-btn" id="basicSubmitBtn">修改</button>
             </form>
 
             <!-- ==================== 我的贡献 ==================== -->
@@ -95,18 +101,18 @@ profile.html — 个人中心
         </div>
 
         <!-- ==================== 详细信息 ==================== -->
-        <form class="pf-card pf-card--detail" method="POST"
+        <form class="pf-card pf-card--detail pf-form is-readonly" method="POST"
               action="{{ url_for('profile') }}" id="profileForm">
             <input type="hidden" name="form_type" value="detail">
             <h2 class="pf-card-title">详细信息</h2>
-            <button type="submit" class="pf-btn">保存修改</button>
+            <button type="submit" class="pf-btn" id="detailSubmitBtn">修改</button>
 
             <div class="pf-detail">
                 <!-- 出生年月 -->
                 <div class="pf-drow">
                     <span class="pf-label">出生年月</span>
-                    <select id="birthYear" class="pf-chip pf-chip--xs" aria-label="出生年份"></select>
-                    <select id="birthMonth" class="pf-chip pf-chip--xs" aria-label="出生月份"></select>
+                    <select id="birthYear" class="pf-chip pf-chip--xs" aria-label="出生年份" disabled></select>
+                    <select id="birthMonth" class="pf-chip pf-chip--xs" aria-label="出生月份" disabled></select>
                     <input type="hidden" name="birth_month" id="birthMonthValue"
                            value="{{ pf.birth_month or '' }}">
                 </div>
@@ -114,12 +120,12 @@ profile.html — 个人中心
                 <!-- 籍贯：省 / 市 / 区县 / 街道镇（选填） -->
                 <div class="pf-drow">
                     <span class="pf-label">籍贯</span>
-                    <select class="pf-chip pf-chip--xs region-province" aria-label="籍贯省"></select>
-                    <select class="pf-chip pf-chip--md region-city" aria-label="籍贯市"></select>
-                    <select class="pf-chip pf-chip--md region-county" aria-label="籍贯区县"></select>
+                    <select class="pf-chip pf-chip--xs region-province" aria-label="籍贯省" disabled></select>
+                    <select class="pf-chip pf-chip--md region-city" aria-label="籍贯市" disabled></select>
+                    <select class="pf-chip pf-chip--md region-county" aria-label="籍贯区县" disabled></select>
                     <input class="pf-chip pf-chip--md" type="text" id="nativePlaceDetail"
                            name="native_place_detail" placeholder="街道/镇（选填）"
-                           value="{{ pf.native_place_detail or '' }}">
+                           value="{{ pf.native_place_detail or '' }}" disabled>
                     <input type="hidden" name="native_place" id="nativePlaceValue"
                            value="{{ pf.native_place or '' }}">
                 </div>
@@ -131,9 +137,9 @@ profile.html — 个人中心
                 <div class="pf-drow">
                     <span class="pf-label">职业</span>
                     <input class="pf-chip pf-chip--xs" type="text" name="occupation"
-                           placeholder="如学生" value="{{ pf.occupation or '' }}">
+                           placeholder="如学生" value="{{ pf.occupation or '' }}" disabled>
                     <span class="pf-label pf-label--gap">受教育程度</span>
-                    <select class="pf-chip pf-chip--md" name="education" aria-label="受教育程度">
+                    <select class="pf-chip pf-chip--md" name="education" aria-label="受教育程度" disabled>
                         <option value="">请选择</option>
                         {% for level in ['小学及以下', '初中', '高中', '大学专科', '大学本科', '研究生'] %}
                         <option value="{{ level }}"
@@ -147,11 +153,11 @@ profile.html — 个人中心
                     <span class="pf-label">幼年语言环境</span>
                     <input class="pf-chip pf-chip--lg" type="text" name="childhood_language"
                            placeholder="（选填）如长辈说武汉话"
-                           value="{{ pf.childhood_language or '' }}">
+                           value="{{ pf.childhood_language or '' }}" disabled>
                     <span class="pf-label pf-label--mid">幼年和谁长大</span>
                     <input class="pf-chip pf-chip--lg" type="text" name="childhood_caregiver"
                            placeholder="（选填）如和爷爷奶奶"
-                           value="{{ pf.childhood_caregiver or '' }}">
+                           value="{{ pf.childhood_caregiver or '' }}" disabled>
                 </div>
 
                 <!-- 居住超三年（多条目，脚本按回显逐条生成） -->
@@ -175,5 +181,54 @@ profile.html — 个人中心
 {# 个人中心是补录场景：不做必填强校验；compact=true 让脚本生成胶囊样式的多条目行 #}
 {% set strict = false %}
 {% set compact = true %}
+{# 只读态：动态生成的居住地/方言行也禁用；点「修改」后由下方脚本解锁 #}
+{% set profile_readonly = true %}
 {% include "_profile_form_js.html" with context %}
+
+<script>
+/**
+ * 个人中心：只读 ⇄ 编辑 切换（2026-10-17 用户要求）
+ *
+ * 进入页面：两个表单均为只读（字段 disabled、多条目「删除」隐藏、按钮文案「修改」）。
+ * 点「修改」：按钮变「保存修改」，本表单全部可见字段解锁（账号列始终禁用）。
+ * 点「保存修改」：放行提交；保存成功后页面重载，自动回到只读态。
+ *
+ * 两个表单各自独立（基本信息 / 详细信息本来就是两次不同的提交），
+ * 点哪张卡的「修改」就只解锁哪张卡。
+ */
+document.addEventListener('DOMContentLoaded', function () {
+    function setupEditToggle(formId, btnId) {
+        const form = document.getElementById(formId);
+        const btn = document.getElementById(btnId);
+        if (!form || !btn) return;
+
+        form.addEventListener('submit', function (e) {
+            // 编辑态：放行提交（后端保存成功后 redirect 重载 → HTML 重新带 disabled → 回到只读）
+            if (!form.classList.contains('is-readonly')) return;
+
+            // 只读态点「修改」：不提交，切到编辑态
+            e.preventDefault();
+            form.classList.remove('is-readonly');
+            form.classList.add('is-editing');
+            // 此刻再查字段：多条目行是 _profile_form_js 异步渲染的，启动时还不存在。
+            // 只解锁可见字段；隐藏输入携带提交值，禁用会导致空值提交。
+            form.querySelectorAll('input[type="text"], input[type="tel"], ' +
+                                  'input[type="password"], select')
+                .forEach(f => { f.disabled = false; });
+            btn.textContent = '保存修改';
+            // 账号列永远锁定（后端也不允许改账号）
+            const account = document.getElementById('pfAccount');
+            if (account) account.disabled = true;
+            // 注意力带到第一个可写字段
+            const first = form.querySelector('input[type="text"]:not([disabled]), ' +
+                                             'input[type="tel"]:not([disabled]), ' +
+                                             'input[type="password"]:not([disabled])');
+            if (first) first.focus();
+        });
+    }
+
+    setupEditToggle('basicForm', 'basicSubmitBtn');
+    setupEditToggle('profileForm', 'detailSubmitBtn');
+});
+</script>
 {% endblock %}

@@ -1,104 +1,94 @@
 <!--
 ============================================================================
-search_ipa_results.html — 国际音标搜索结果页（同音字检索）
+search_ipa_results.html — 按国际音标查询结果
+============================================================================
+标题下提供“重新搜索”输入行；词条列表在固定框内滚动。
+每张卡片显示单字、方言点与 IPA，点击进入单字详情。
 ============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}同音字检索结果 - 方言调查软件{% endblock %}
+{% block title %}按国际音标查询结果 · 汉语方言采录展示平台{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('search', mode='ipa') }}" class="header-btn header-btn--light">返回搜索</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <h1 class="page-title">同音字检索结果</h1>
-    <p class="form-hint">
-        国际音标"<strong>{{ ipa_keyword }}</strong>"
-        | {{ '精准匹配' if match_mode == 'exact' else '模糊匹配' }}
-        | {{ '跨方言区' if search_scope == 'cross' else '指定方言区' }}
-    </p>
+<div class="search-page lr-page ipa-results-page">
+    <h1 class="search-title">按国际音标查询结果</h1>
 
-    {% if records %}
-        <div class="table-responsive">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>词条</th>
-                        <th>类别</th>
-                        <th>方言区</th>
-                        <th>声母</th>
-                        <th>韵母</th>
-                        <th>声调</th>
-                        <th>反切上字</th>
-                        <th>反切下字</th>
-                        <th>国际音标</th>
-                        <th>上古-纽</th>
-                        <th>上古-韵</th>
-                        <th>中古-摄</th>
-                        <th>中古-等</th>
-                        <th>中古-呼</th>
-                        <th>中古-调</th>
-                        <th>中古-韵</th>
-                        <th>中古-纽</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in records %}
-                    <tr>
-                        <td>
-                            {% if item.entry %}
-                            <a href="{{ url_for('entry_detail', entry_id=item.entry.id) }}">
-                                {{ item.entry.word }}
-                            </a>
-                            {% else %}-{% endif %}
-                        </td>
-                        <td>{% if item.entry %}单字{% else %}-{% endif %}</td>
-                        <td>{{ item.record.dialect_region }}</td>
-                        <td>{{ item.entry.shengmu if item.entry else '' }}</td>
-                        <td>{{ item.entry.yunmu if item.entry else '' }}</td>
-                        <td>{{ item.entry.shengdiao if item.entry else '' }}</td>
-                        <td>{{ item.entry.fanqie_shang if item.entry else '' }}</td>
-                        <td>{{ item.entry.fanqie_xia if item.entry else '' }}</td>
-                        <td class="ipa-text">{{ item.record.ipa }}</td>
-                        <td>{{ item.entry.old_niu if item.entry else '' }}</td>
-                        <td>{{ item.entry.old_yun if item.entry else '' }}</td>
-                        <td>{{ item.entry.mid_she if item.entry else '' }}</td>
-                        <td>{{ item.entry.mid_deng if item.entry else '' }}</td>
-                        <td>{{ item.entry.mid_hu if item.entry else '' }}</td>
-                        <td>{{ item.entry.mid_diao if item.entry else '' }}</td>
-                        <td>{{ item.entry.mid_yun if item.entry else '' }}</td>
-                        <td>{{ item.entry.mid_niu if item.entry else '' }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+    <form class="lr-search" method="GET" action="{{ url_for('search_ipa') }}">
+        <input type="hidden" name="match_mode" value="{{ match_mode }}">
+        <input type="hidden" name="scope" value="{{ search_scope }}">
+        {% for region in selected_regions %}
+        <input type="hidden" name="regions" value="{{ region }}">
+        {% endfor %}
+        <label class="s-field">
+            <span class="s-icon" aria-hidden="true"></span>
+            <input class="s-input" type="text" id="ipaKeyword" name="ipa"
+                   value="{{ ipa_keyword }}" placeholder="重新搜索"
+                   aria-label="重新输入国际音标">
+        </label>
+        <button type="submit" class="s-btn-inline">搜索</button>
+        <button type="button" class="s-btn-inline s-btn-inline--tight"
+                onclick="toggleIpaKeyboard()">IPA键盘</button>
+    </form>
+    <div id="ipaKeyboard" class="ipa-keyboard" style="display:none;"></div>
 
-        <!-- 分页 -->
-        {% if pagination.pages > 1 %}
-        <div class="pagination">
-            {% if pagination.has_prev %}
-            <a href="{{ url_for('search_ipa', ipa=ipa_keyword, match_mode=match_mode, scope=search_scope, page=pagination.prev_num) }}"
-               class="btn btn-outline">&laquo; 上一页</a>
+    <section class="lr-frame" aria-labelledby="lr-list-title">
+        <header class="lr-list-head" id="lr-list-title">
+            <p class="lr-list-title">词条列表（供搜索到 {{ pagination.total }} 条同音词条，点击查看详情）</p>
+            <div class="lr-head-meta" aria-label="当前检索条件">
+                <span>{{ '精准匹配' if match_mode == 'exact' else '模糊匹配' }}</span>
+                <span>{{ '指定方言区' if search_scope == 'same_region' else '跨方言区' }}</span>
+                {% if selected_regions %}
+                <span>{{ selected_regions|length }} 个方言区</span>
+                {% endif %}
+            </div>
+        </header>
+        <div class="lr-list-body">
+            {% if records %}
+            <div class="ipa-grid">
+                {% for item in records %}
+                {% if item.entry %}
+                <a class="lr-card ipa-card"
+                   href="{{ url_for('entry_detail', entry_id=item.entry.id) }}"
+                   title="{{ item.entry.word }}｜{{ item.record.dialect_region }}｜{{ item.record.ipa }}"
+                   aria-label="{{ item.entry.word }}，{{ item.record.dialect_region }}，{{ item.record.ipa }}">
+                    <span class="ipa-card-word">{{ item.entry.word }}</span>
+                    <span class="ipa-card-region" title="{{ item.record.dialect_region }}">{{ item.record.dialect_region }}</span>
+                    <span class="ipa-card-value">{{ item.record.ipa }}</span>
+                </a>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% if pagination.pages > 1 %}
+            <nav class="lr-pager" aria-label="国际音标结果分页">
+                {% if pagination.has_prev %}
+                <a href="{{ url_for('search_ipa', ipa=ipa_keyword, match_mode=match_mode,
+                                    scope=search_scope, regions=selected_regions,
+                                    page=pagination.prev_num) }}">上一页</a>
+                {% else %}
+                <span class="is-disabled">上一页</span>
+                {% endif %}
+                <span class="lr-page-count">第 {{ pagination.page }} / {{ pagination.pages }} 页</span>
+                {% if pagination.has_next %}
+                <a href="{{ url_for('search_ipa', ipa=ipa_keyword, match_mode=match_mode,
+                                    scope=search_scope, regions=selected_regions,
+                                    page=pagination.next_num) }}">下一页</a>
+                {% else %}
+                <span class="is-disabled">下一页</span>
+                {% endif %}
+            </nav>
             {% endif %}
-            <span class="page-info">{{ pagination.page }} / {{ pagination.pages }}</span>
-            {% if pagination.has_next %}
-            <a href="{{ url_for('search_ipa', ipa=ipa_keyword, match_mode=match_mode, scope=search_scope, page=pagination.next_num) }}"
-               class="btn btn-outline">下一页 &raquo;</a>
+            {% else %}
+            <div class="lr-empty">未找到匹配的同音字记录。</div>
             {% endif %}
         </div>
-        {% endif %}
-
-        <!-- 导出 -->
-        <div class="export-actions">
-            <a href="{{ url_for('export_csv', keyword=ipa_keyword) }}" class="btn btn-outline">
-                导出 CSV
-            </a>
-            <a href="{{ url_for('export_pdf', keyword=ipa_keyword) }}" class="btn btn-outline">
-                导出 PDF
-            </a>
-        </div>
-    {% else %}
-        <div class="empty-state">
-            <p>未找到匹配的同音字记录。</p>
-        </div>
-    {% endif %}
+    </section>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/ipa_keyboard.js') }}"></script>
 {% endblock %}

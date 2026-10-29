@@ -1,73 +1,65 @@
 <!--
 ============================================================================
-mid_compare_detail.html — 声母对比表「下钻」页
+mid_compare_detail.html — 声母对比表数字下钻
 ============================================================================
-从对比表点击某个数字进入，列出该格全部符合条件的数据：
-  字 + 现代声韵调 + 完整国际音标 + 中古音地位。
-============================================================================ -->
+列出某一格「古母 × 今读」下的全部字；单字和“查看词条”均进入现有单字详情页。
+============================================================================
+-->
 {% extends "base.html" %}
-{% block title %}{{ title_label }} - {{ region }}{% endblock %}
+{% block title %}{{ title_label }} · 声母对比表明细{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('mid_compare', region=region) }}" class="header-btn header-btn--light">返回对比表</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-
-    <div class="sm-crumb">
-        <a href="{{ url_for('mid_compare', region=region) }}">&larr; 返回声母对比表</a>
-    </div>
-
-    <h1 class="page-title">声母对比表明细</h1>
-
-    <div class="sm-meta">
-        方言点：<strong>{{ region }}</strong>
-        <span class="sm-sep">|</span>筛选条件：<strong class="sm-filter">{{ title_label }}</strong>
-        <span class="sm-sep">|</span>共 <strong>{{ items|length }}</strong> 条
-    </div>
-    <p class="form-hint" style="margin-top:-6px;">
-        「中古音」列为该字对应的音韵地位；
-        同一字有多个音韵地位时会分行列出（穷举归类规则）。
+<div class="search-page mc-page mc-detail-page">
+    <h1 class="search-title">声母对比表明细</h1>
+    <p class="mc-meta">
+        方言点：{{ region }}｜筛选：{{ title_label }}｜共 {{ items|length }} 条
     </p>
 
-    {% if items %}
-    <table class="sm-list-table">
-        <thead>
-            <tr>
-                <th>字</th>
-                <th>今声</th>
-                <th>今韵</th>
-                <th>今调</th>
-                <th>国际音标</th>
-                <th>中古音韵地位</th>
-                <th>词条</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for it in items %}
-            <tr>
-                <td class="sm-word">{{ it.word }}</td>
-                <td class="sm-ipa">{{ it.sheng }}</td>
-                <td>{{ it.yun }}</td>
-                <td>{{ it.diao }}</td>
-                <td class="sm-ipa sm-full">{{ it.ipa }}</td>
-                <td class="sm-mid">
-                    {{ it.she }}{{ it.deng }}等{{ it.hu }}<span class="sm-sep-l">{{ it.mid_diao }}</span>{{ it.mid_yun }}<span class="sm-sep-l">{{ it.niu }}母</span>
-                </td>
-                <td>
-                    <a href="{{ url_for('entry_detail', entry_id=it.entry_id) }}">查看词条</a>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% else %}
-    <div class="sm-empty">
-        <h2>无符合条件的数据</h2>
-        <p>该组合下暂未找到记录。</p>
+    <div class="mc-detail-frame" role="region" aria-label="声母对比表明细">
+        {% if items %}
+        <table class="mc-detail-table">
+            <thead>
+                <tr>
+                    <th>字</th>
+                    <th>今声</th>
+                    <th>今韵</th>
+                    <th>今调</th>
+                    <th>国际音标</th>
+                    <th>中古音韵地位</th>
+                    <th>词条</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in items %}
+                <tr>
+                    <td>
+                        <a class="mc-word-link" href="{{ url_for('entry_detail', entry_id=it.entry_id) }}"
+                           title="查看单字词条">{{ it.word }}</a>
+                    </td>
+                    <td class="mc-ipa-cell">{{ it.sheng }}</td>
+                    <td>{{ it.yun }}</td>
+                    <td>{{ it.diao }}</td>
+                    <td class="mc-ipa-cell">{{ it.ipa }}</td>
+                    <td class="mc-mid-cell">
+                        {{ it.she }}{{ it.deng }}等{{ it.hu }} {{ it.mid_diao }}{{ it.mid_yun }} {{ it.niu }}母
+                    </td>
+                    <td>
+                        <a class="mc-view-link" href="{{ url_for('entry_detail', entry_id=it.entry_id) }}">查看词条</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="mc-empty mc-empty--inline">
+            <h2>无符合条件的数据</h2>
+            <p>该组合下暂未找到记录。</p>
+        </div>
+        {% endif %}
     </div>
-    {% endif %}
-
-    <div class="sm-foot">
-        <a class="btn btn-outline" href="{{ url_for('mid_compare', region=region) }}">返回声母对比表</a>
-    </div>
-
 </div>
 {% endblock %}

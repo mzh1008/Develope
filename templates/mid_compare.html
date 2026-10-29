@@ -1,122 +1,75 @@
 <!--
 ============================================================================
-mid_compare.html — 古今声母对比表
+mid_compare.html — 某地声母古今对比
 ============================================================================
-数据来源：dialect_ipa（各地方言记音） × entry（中古音六字段）
-布局：按「组 → 母」分块，每块一张表；
-      每个小类（母／母+平仄）占两列：左列＝今读音标，右列＝该读音所辖字数；
-      小类下多行＝多种读法，按字数从多到少排列；
-      表头／组名／小类格右上角有红色三角，悬停可看批注；
-      表下方为「逐组解析」区，红色文字为例字。
-============================================================================ -->
+单一滚动表格框：按「组 → 母」连续排列，每个小类占“今读 + 字数”两列。
+所有表格内容只在框内滚动；旧版表下分析区已按用户要求删除。
+============================================================================
+-->
 {% extends "base.html" %}
-{% block title %}声母对比表 - {{ region }}{% endblock %}
+{% block title %}{{ short_name }}方言 声母古今对比{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('mid_compare_regions') }}" class="header-btn header-btn--light">返回选择</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
+<div class="search-page mc-page mc-table-page">
+    <h1 class="search-title">{{ short_name }}方言　声母古今对比</h1>
 
-    <div class="sm-crumb">
-        <a href="{{ url_for('search', mode='compare') }}">&larr; 重新选择方言地区</a>
-    </div>
-
-    <div class="sm-titlebar">
-        {{ short_name }}方言&nbsp;&nbsp;声母古今对比
-    </div>
-
-    {% if not has_data %}
-    <!-- ================= 该行政区暂无记音数据 ================= -->
-    <div class="sm-empty">
-        <h2>暂无信息</h2>
-        <p>
-            <strong>{{ region }}</strong>{% if dialect %}（方言归属：{{ dialect }}）{% endif %}
-            暂未录入方言记音数据，因此无法生成声母对比表。
-        </p>
-        <p class="form-hint">
-            目前共有 38 个行政区已录入记音数据；请返回上一页选择带
-            <span style="color:#1a73d0;">蓝色高亮</span> 的行政区。
-        </p>
-        <a class="btn btn-primary" href="{{ url_for('search', mode='compare') }}">返回选择方言地区</a>
-    </div>
-
-    {% else %}
-    <!-- ================= 概览 ================= -->
-    <div class="sm-meta">
-        方言点：<strong>{{ region }}</strong>
-        {% if dialect %}<span class="sm-sep">|</span>方言归属：<strong>{{ dialect }}</strong>{% endif %}
-        <span class="sm-sep">|</span>计入统计 <strong>{{ data.total_words }}</strong> 字
-        <span class="sm-sep">|</span>计数总量 <strong>{{ data.total_count }}</strong> 条
-        <span class="sm-hint">（多音字按穷举归类，同一读音可计入多个音韵地位）</span>
-    </div>
-
-    <!-- ================= 各组表格 ================= -->
-    {% for g in data.groups %}
-    <div class="sm-table-wrap">
-    <table class="sm-table">
-        <thead>
-            <tr>
-                <th class="sm-group-hd sm-note" colspan="{{ g.subs|length * 2 }}"
-                    title="{{ g.note }}">{{ g.name }}</th>
-            </tr>
-            <tr>
-                {% for sub in g.subs %}
-                <th class="sm-sub-hd sm-note" colspan="2" title="{{ sub.note }}">{{ sub.label }}</th>
-                {% endfor %}
-            </tr>
-        </thead>
-        <tbody>
-            {% for i in range(g.max_rows) %}
-            <tr>
-                {% for sub in g.subs %}
-                    {% if i < sub.readings|length %}
-                        {% set r = sub.readings[i] %}
-                        <td class="sm-ipa">{{ r.sheng }}</td>
-                        <td class="sm-num">
-                            <a href="{{ url_for('mid_compare_detail', region=region,
-                                                niu=sub.niu, pz=sub.pz, sheng=r.sheng) }}"
-                               title="点击查看「{{ region }}」中 {{ sub.label }}母今读 {{ r.sheng }} 的全部字及国际音标">{{ r.count }}</a>
-                        </td>
-                    {% else %}
-                        <td class="sm-ipa"></td>
-                        <td class="sm-num"></td>
-                    {% endif %}
-                {% endfor %}
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% endfor %}
-
-    <!-- ================= 逐组解析 ================= -->
-    <h2 class="sm-ana-title">逐组解析</h2>
-    <p class="form-hint" style="margin-top:-6px;">
-        下列每个小类给出「今读最多的一档」及例字（<span class="sm-hl">红色文字为例字</span>）；
-        完整读法见上方表格。
+    {% if has_data %}
+    <p class="mc-meta">
+        方言点：{{ region }}
+        {% if dialect %}｜方言归属：{{ dialect }}{% endif %}
+        ｜计入统计：{{ data.total_words }} 字
+        ｜计数总量：{{ data.total_count }} 条
+        <span>（多音字按穷举归类）</span>
     </p>
 
-    {% for g in data.groups %}
-    <div class="sm-ana">
-        <h3 class="sm-ana-hd">{{ g.name }}</h3>
-        <p class="sm-ana-note">{{ g.note }}</p>
-        <ul class="sm-ana-list">
-            {% for ex in g.examples %}
-            <li>
-                <span class="sm-ana-label">{{ ex.label }}</span>
-                今读 <span class="sm-ana-ipa">{{ ex.sheng }}</span>
-                最常见（{{ ex.count }} 字）
-                {% if ex.sample %}
-                &nbsp;例字：<span class="sm-hl">{{ ex.sample|join('、') }}</span>
-                {% endif %}
-            </li>
-            {% endfor %}
-        </ul>
+    <div class="mc-table-frame" role="region" aria-label="{{ region }}声母对比表">
+        {% for g in data.groups %}
+        <table class="mc-table">
+            <thead>
+                <tr class="mc-group-row">
+                    <th colspan="{{ g.subs|length * 2 }}" title="{{ g.note }}">{{ g.name }}</th>
+                </tr>
+                <tr class="mc-sub-row">
+                    {% for sub in g.subs %}
+                    <th colspan="2" title="{{ sub.note }}">{{ sub.label }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for i in range(g.max_rows) %}
+                <tr>
+                    {% for sub in g.subs %}
+                        {% if i < sub.readings|length %}
+                            {% set r = sub.readings[i] %}
+                            <td class="mc-sheng">{{ r.sheng }}</td>
+                            <td class="mc-count">
+                                <a href="{{ url_for('mid_compare_detail', region=region,
+                                                    niu=sub.niu, pz=sub.pz, sheng=r.sheng) }}"
+                                   title="查看 {{ sub.label }} 今读 {{ r.sheng }} 的全部字">
+                                    {{ r.count }}
+                                </a>
+                            </td>
+                        {% else %}
+                            <td class="mc-sheng"></td>
+                            <td class="mc-count"></td>
+                        {% endif %}
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endfor %}
     </div>
-    {% endfor %}
-
-    <div class="sm-foot">
-        <a class="btn btn-outline" href="{{ url_for('search', mode='compare') }}">返回选择方言地区</a>
+    {% else %}
+    <div class="mc-empty">
+        <h2>暂无数据</h2>
+        <p>{{ region }}{% if dialect %}（{{ dialect }}）{% endif %}暂无声母记音数据，无法生成对比表。</p>
+        <a class="mc-back-link" href="{{ url_for('mid_compare_regions') }}">返回选择其他行政区</a>
     </div>
     {% endif %}
-
 </div>
 {% endblock %}

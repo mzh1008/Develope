@@ -1,0 +1,49 @@
+<!--
+============================================================================
+mid_compare_regions.html — 声母对比表：选择行政区
+============================================================================
+按省份分组展示完整行政区总表（94 个），湘鄂渝置顶。
+已有 dialect_ipa 数据的按钮高亮；无数据的按钮保持按下态，点击后进入空表页。
+============================================================================
+-->
+{% extends "base.html" %}
+{% block title %}声母对比表 · 汉语方言采录展示平台{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
+
+{% block content %}
+<div class="search-page mc-page">
+    <h1 class="search-title">声母对比表</h1>
+
+    <section class="mc-region-frame" aria-labelledby="mc-region-heading">
+        <header class="mc-region-head">
+            <h2 id="mc-region-heading">选择行政区</h2>
+            <span>共 {{ total_regions }} 个 · 可查看 {{ active_regions }} 个</span>
+        </header>
+
+        <div class="mc-region-scroll">
+            {% for group in province_groups %}
+            <section class="mc-province">
+                <h3 class="mc-province-title">
+                    {{ group.province }}
+                    <span>{{ group.active_count }}/{{ group['items']|length }}</span>
+                </h3>
+                <div class="mc-region-grid">
+                    {% for item in group['items'] %}
+                    <a class="mc-region-btn {{ 'is-on' if item.has_ipa else 'is-off' }}"
+                       href="{{ url_for('mid_compare', region=item.region) }}"
+                       title="{{ item.region }}{% if item.dialect %}｜{{ item.dialect }}{% endif %}{% if item.has_ipa %}｜有声母记音数据{% else %}｜暂无声母记音数据{% endif %}">
+                        <span class="mc-region-lamp" aria-hidden="true"></span>
+                        <span class="mc-region-name">{{ item.short_name }}</span>
+                        <span class="mc-region-state">{{ '有声母数据' if item.has_ipa else '暂无数据' }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

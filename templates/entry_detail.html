@@ -1,146 +1,89 @@
 <!--
 ============================================================================
-entry_detail.html — 词条详情页面
+entry_detail.html — 词条详情页（单字）
 ============================================================================
-显示某个词条在所有方言区中的完整读音信息。
-方言区可以折叠/展开，方便在手机上浏览。
+【2026-10-16 用户要求】"把我让你改的那页，格式改成跟不让改的那页几乎一样"。
+即：详情页的格式 = 搜索结果页（search_results.html）的格式。
+
+⚠️ 搜索结果页用户明确不许动（2026-10-16 驳回过一次我改搜索页），
+   所以两边**不共用 markup**：搜索页保留它自己的内联卡片，详情页用
+   _entry_detail_card.html（字段、顺序与搜索页卡片一字不差）。
+   两边是否漂移，由 _test_detail_maps_to_search.py 兜着。
+
+结构（与搜索结果页逐段对应）：
+  · 页面外壳 / 标题「方言数据查询结果」/ 摘要行 / 导出入口 → sr-* 同一套
+  · 单字卡片            → _entry_detail_card.html（detail_page=true：大字不链接）
+  · 两列方言点网格      → _search_result_groups.html（搜索结果页本来就在用它）
+  · 交互脚本            → static/js/sr_common.js
+  · 详情页特有：网格最底部一行审核员入口（编辑词条 / 删除词条 / 最后修改），
+    不放进卡片，保证卡片与搜索页视觉完全一致。
+============================================================================
 -->
 {% extends "base.html" %}
-{% block title %}{{ entry.word }} - 方言调查软件{% endblock %}
+{% block title %}{{ entry.word }} · 方言数据查询结果{% endblock %}
+
+<!-- 顶栏右侧：与搜索结果页一致的米色「返回搜索」胶囊。
+     目标地址由路由按来路计算（back_url）：从拼音检索点进来就回到拼音检索结果页，
+     从词条检索结果点进来就回到那一页；直接打开/来路不可用时回退到词条搜索表单。 -->
+{% block nav_actions %}
+<a href="{{ back_url }}" class="header-btn header-btn--light">返回搜索</a>
+{% endblock %}
 
 {% block content %}
-<div class="page-container">
-    <div class="entry-info-card">
-        <h1>{{ entry.word }}</h1>
-        <span class="entry-category-tag">单字</span>
-        {% if entry.pinyin %}
-        <div class="entry-phonology">
-            <span class="phonology-item"><strong>拼音：</strong>{{ entry.pinyin }}</span>
-        </div>
-        {% endif %}
-        <div class="entry-phonology">
-            <span class="phonology-item"><strong>声母：</strong>{{ entry.shengmu }}</span>
-            <span class="phonology-item"><strong>韵母：</strong>{{ entry.yunmu }}</span>
-            <span class="phonology-item"><strong>声调：</strong>{{ entry.shengdiao }}</span>
-        </div>
-        {% if entry.fanqie_shang or entry.fanqie_xia %}
-        <div class="entry-phonology">
-            <span class="phonology-item"><strong>反切上字：</strong>{{ entry.fanqie_shang }}</span>
-            <span class="phonology-item"><strong>反切下字：</strong>{{ entry.fanqie_xia }}</span>
-        </div>
-        {% endif %}
-        <details style="margin-top:8px;">
-            <summary style="cursor:pointer;font-size:0.9rem;color:var(--text-secondary);">查看音韵地位</summary>
-            <div class="entry-phonology" style="margin-top:8px;">
-                {% if entry.gu_shengmu or entry.gu_yunmu %}
-                <div><strong>古音：</strong>声母 {{ entry.gu_shengmu }} / 韵母 {{ entry.gu_yunmu }}</div>
-                {% endif %}
-                <div><strong>上古音：</strong>{{ entry.old_niu }}{{ entry.old_yun }}</div>
-                <div><strong>中古音：</strong>{{ entry.mid_she }}{{ entry.mid_deng }}{{ entry.mid_hu }}{{ entry.mid_diao }}{{ entry.mid_yun }}{{ entry.mid_niu }}</div>
+<div class="search-page">
+    <h1 class="search-title">方言数据查询结果</h1>
+
+    <div class="sr-frame">
+        <!-- ---------- 摘要行 + 导出 ---------- -->
+        <div class="sr-topbar">
+            <p class="sr-summary">
+                搜索"<strong>{{ entry.word }}</strong>" | 类别：单字
+                | 共 <strong>1</strong> 条
+            </p>
+            <div class="sr-tools">
+                <a href="{{ url_for('export_csv', keyword=entry.word) }}">导出 CSV</a>
+                <a href="{{ url_for('export_pdf', keyword=entry.word) }}">导出 PDF</a>
             </div>
-        </details>
-        <div class="entry-actions">
-            <a href="{{ url_for('apply_modify_page', entry_id=entry.id) }}" class="btn btn-primary">
-                数据有问题 / 我要修改
-            </a>
+        </div>
+
+        <div class="sr-item">
+            {# 单字卡片：字段与顺序和搜索结果页的卡片一字不差（大字不链接） #}
+            {% with detail_page = true %}
+            {% include "_entry_detail_card.html" %}
+            {% endwith %}
+
+            {# 方言点分组 + 读音记录 + 精简播放器（搜索结果页本来就在用这个局部） #}
+            {% if records_by_region %}
+            {% set item = {'records_by_region': records_by_region} %}
+            {% include "_search_result_groups.html" %}
+            {% else %}
+            <div class="sr-groups">
+                <p class="sr-empty">该词条暂无方言读音数据</p>
+            </div>
+            {% endif %}
+
+            {# 详情页特有：审核员入口放在网格最底部，不掺进卡片，免得和搜索页不一样 #}
             {% if current_user.is_reviewer %}
-            <a href="{{ url_for('edit_entry', entry_id=entry.id) }}" class="btn btn-outline btn-sm">
-                编辑词条
-            </a>
-            <form method="POST" action="{{ url_for('delete_entry', entry_id=entry.id) }}"
-                  style="display:inline;"
-                  onsubmit="return confirm('确定要删除词条「{{ entry.word }}」及其所有方言记录吗？此操作不可撤销。')">
-                <button type="submit" class="btn btn-sm btn-danger">删除词条</button>
-            </form>
+            <div class="entry-actions" style="margin:12px 0 0;">
+                <a href="{{ url_for('edit_entry', entry_id=entry.id) }}" class="btn btn-outline btn-sm">编辑词条</a>
+                <form method="POST" action="{{ url_for('delete_entry', entry_id=entry.id) }}"
+                      style="display:inline;"
+                      onsubmit="return confirm('确定要删除词条「{{ entry.word }}」及其所有方言记录吗？此操作不可撤销。')">
+                    <button type="submit" class="btn btn-sm btn-danger">删除词条</button>
+                </form>
+                {% if entry.updated_by_name %}
+                <span class="form-hint" style="margin-left:10px;color:var(--text-secondary);">
+                    最后修改：{{ entry.updated_by_name }}{% if entry.updated_at %}（{{ entry.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
+                </span>
+                {% endif %}
+            </div>
             {% endif %}
         </div>
     </div>
-
-    {% if entry.updated_by_name %}
-    <p class="form-hint" style="color:var(--text-secondary); margin:12px 0 4px;">
-        最后修改：{{ entry.updated_by_name }}{% if entry.updated_at %}（{{ entry.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}
-    </p>
-    {% endif %}
-
-    {% if records_by_region %}
-        <div class="dialect-regions">
-            {% for region, records in records_by_region.items() %}
-            <div class="region-group">
-                <div class="region-header" onclick="toggleRegion(this)">
-                    <span class="region-name">
-                        {{ region }}
-                        {% if region_dialect_map.get(region) %}
-                        <span style="color:var(--text-secondary);">--- {{ region_dialect_map[region] }}</span>
-                        {% endif %}
-                    </span>
-                    <span class="region-count">{{ records|length }}条记录</span>
-                    <span class="region-toggle">&#9660;</span>
-                </div>
-                <div class="region-body">
-                    {% for rec in records %}
-                    <div class="record-item">
-                        <div class="record-line"
-                             style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
-                            <span class="ipa-text">声：{{ rec.ipa_sheng or '—' }}</span>
-                            <span class="ipa-text">韵：{{ rec.ipa_yun or '—' }}</span>
-                            <span class="ipa-text">调：{{ rec.ipa_diao or '—' }}</span>
-                            <span class="ipa-text"><strong>IPA：</strong>{{ rec.ipa or '—' }}</span>
-                            {% if rec.audio_file %}
-                            <audio controls preload="none" style="margin-left:auto;"
-                                   src="{{ url_for('serve_audio', filename=rec.audio_file) }}">
-                                您的浏览器不支持音频播放。
-                            </audio>
-                            {% endif %}
-                        </div>
-                        {% if current_user.is_reviewer %}
-                        <div class="record-actions">
-                            <a href="{{ url_for('edit_record', record_id=rec.id) }}" class="btn btn-sm btn-outline">编辑</a>
-                            <form method="POST" action="{{ url_for('delete_record', record_id=rec.id) }}"
-                                  style="display:inline;"
-                                  onsubmit="return confirm('确定要删除「{{ rec.dialect_region }}」的这条方言记录吗？此操作不可撤销。')">
-                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
-                            </form>
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <!-- 导出按钮 -->
-        <div class="export-actions">
-            <a href="{{ url_for('export_csv', keyword=entry.word) }}" class="btn btn-outline">
-                导出 CSV
-            </a>
-            <a href="{{ url_for('export_pdf', keyword=entry.word) }}" class="btn btn-outline">
-                导出 PDF
-            </a>
-        </div>
-    {% else %}
-        <div class="empty-state">
-            <p>该词条暂无方言数据。</p>
-            <a href="{{ url_for('collect', word=entry.word) }}" class="btn btn-primary">
-                提交修改申请
-            </a>
-        </div>
-    {% endif %}
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
-<script>
-function toggleRegion(header) {
-    const body = header.nextElementSibling;
-    const toggle = header.querySelector('.region-toggle');
-    if (body.style.display === 'none') {
-        body.style.display = 'block';
-        toggle.innerHTML = '&#9650;';
-    } else {
-        body.style.display = 'none';
-        toggle.innerHTML = '&#9660;';
-    }
-}
-</script>
+<!-- 交互脚本：分组展开/收起 + 精简播放器（与搜索结果页同一套逻辑） -->
+<script src="{{ url_for('static', filename='js/sr_common.js') }}"></script>
 {% endblock %}
