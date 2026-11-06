@@ -61,8 +61,11 @@ search.html — 方言数据查询（搜索主页）
                     ('', '全部'), ('single_char', '单字'), ('phrase', '短语'),
                     ('sentence', '句子'), ('long_text', '长篇语料')
                 ] %}
-                <label class="s-radio">
+                {% set is_building = value in ('phrase', 'sentence') %}
+                <label class="s-radio{% if is_building %} s-radio--building{% endif %}">
                     <input type="radio" name="category" value="{{ value }}"
+                           data-building="{{ '1' if is_building else '0' }}"
+                           {% if is_building %}title="该功能还在建设中"{% endif %}
                            {% if prev_category == value %}checked{% endif %}>
                     <span class="s-dot" aria-hidden="true"></span>{{ text }}
                 </label>
@@ -127,6 +130,26 @@ search.html — 方言数据查询（搜索主页）
             {% endfor %}
         </div>
     </form>
+
+    <script>
+    (function () {
+        var radios = document.querySelectorAll('input[name="category"]');
+        var allOption = document.querySelector('input[name="category"][value=""]');
+        var buildingMessage = '该功能还在建设中';
+
+        radios.forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                if (this.dataset.building !== '1') return;
+                window.alert(buildingMessage);
+                if (allOption) {
+                    allOption.checked = true;
+                } else {
+                    this.checked = false;
+                }
+            });
+        });
+    })();
+    </script>
 
     <script>
     /**

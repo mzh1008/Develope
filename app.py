@@ -1289,29 +1289,42 @@ def _point_sentence_sequence(limit=24):
     return rows
 
 
-def _point_passage_sequence(limit=8):
-    """全库随机取长篇语料，并挂上该篇所有可用录音。"""
+def _point_passage_sequence(limit=8, region_code=None):
+    """全库随机取长篇语料；音频仅挂载当前方言点对应的记录。"""
     limit = max(1, min(int(limit or 1), 30))
+    audio_region_clause = ""
+    params = {"limit": limit}
+    if region_code:
+        audio_region_clause = " and a.region_code = :region_code "
+        params["region_code"] = region_code
     rows = idx_fetch_all(
         "select p.id, p.topic, p.content, "
         "(select count(*) from audio_record a "
         " where a.category = 'passage' "
         " and trim(coalesce(a.audio_file, '')) != '' "
+        + audio_region_clause +
         " and (a.target_id = p.id or a.word = p.topic)) as audio_count "
         "from passage_raw p "
         "where trim(coalesce(p.content, '')) != '' "
         "order by audio_count desc, random() limit :limit",
-        {"limit": limit},
+        params,
     )
 
     for row in rows:
+        audio_params = {
+            "target_id": row["id"],
+            "topic": row["topic"],
+        }
+        if region_code:
+            audio_params["region_code"] = region_code
         audio_rows = idx_fetch_all(
             "select audio_file from audio_record "
             "where category = 'passage' "
             "and trim(coalesce(audio_file, '')) != '' "
+            + (" and region_code = :region_code " if region_code else "") +
             "and (target_id = :target_id or word = :topic) "
             "order by case when target_id = :target_id then 0 else 1 end, id",
-            {"target_id": row["id"], "topic": row["topic"]},
+            audio_params,
         )
         seen = set()
         row["audio_files"] = []
@@ -1337,7 +1350,7 @@ def dialect_point(code):
     char_records = _point_char_sequence(code, limit=1)
     phrase_records = _point_phrase_sequence(limit=1)
     sentence_records = _point_sentence_sequence(limit=1)
-    passage_records = _point_passage_sequence(limit=1)
+    passage_records = _point_passage_sequence(limit=1, region_code=code)
 
     return render_template(
         "dialect_point.html",
@@ -1370,7 +1383,7 @@ def dialect_point_more(code, kind):
     elif kind == "sentence":
         records = _point_sentence_sequence(limit=24)
     else:
-        records = _point_passage_sequence(limit=8)
+        records = _point_passage_sequence(limit=8, region_code=code)
 
     return render_template(
         "dialect_point_more.html",
@@ -2180,6 +2193,10 @@ def search_entry():
     region = request.args.get("region", "").strip()           # 行政区（用户选择的查询范围，如"内蒙古自治区赤峰市"）
     page = request.args.get("page", 1, type=int)              # 当前页码
 
+    if category in ("phrase", "sentence"):
+        flash("该功能还在建设中。", "warning")
+        return redirect(url_for("search", mode="entry"))
+
     if not keyword and category != "long_text":
         # 长篇语料例外（用户 2026-10-17 要求）：关键词为空时列出全部长篇语料，
         # 便于直接浏览篇名并点开内容；其它类别仍要求输入关键词。
@@ -2209,10 +2226,8 @@ def search_entry():
         # 把当前所选行政区写入 session，下次进入搜索页顶部卡能反映
         session["search_region"] = region
 
-    # 本次要搜索哪些表（entry 表现只含单字；短语/句子/长篇语料在独立表）
+    # 词语、句子检索暂停；全部检索只包含单字和长篇语料。
     search_entry_tbl = category in ("", "single_char")
-    search_phrase_tbl = category in ("", "phrase")
-    search_sentence_tbl = category in ("", "sentence")
     search_passage_tbl = category in ("", "long_text")
 
     results = []  # 混合结果：{type: entry/phrase/sentence, ...}
@@ -2253,33 +2268,7 @@ def search_entry():
                 "records_by_region": records_by_region,
             })
 
-    # ---- 2. 短语表（phrase_raw）----
-    if search_phrase_tbl:
-        for p in Phrase_Raw.query.filter(
-            Phrase_Raw.word.contains(keyword)
-        ).order_by(Phrase_Raw.id).all():
-            results.append({
-                "type": "phrase",
-                "phrase": p,
-                "records_by_region": _dialect_records_by_region(
-                    "phrase", p.id, region, region_dialect_type, dialect_filter
-                ),
-            })
-
-    # ---- 3. 句子表（sentence_raw）----
-    if search_sentence_tbl:
-        for s in Sentence_Raw.query.filter(
-            Sentence_Raw.word.contains(keyword)
-        ).order_by(Sentence_Raw.id).all():
-            results.append({
-                "type": "sentence",
-                "sentence": s,
-                "records_by_region": _dialect_records_by_region(
-                    "sentence", s.id, region, region_dialect_type, dialect_filter
-                ),
-            })
-
-    # ---- 4. 长篇语料表（passage_raw）----
+    # ---- 2. 长篇语料表（passage_raw）----
     if search_passage_tbl:
         # 按 标题 或 内容 模糊匹配；
         # 关键词为空（长篇语料类别的特例）→ 不过滤，列出全部长篇语料
