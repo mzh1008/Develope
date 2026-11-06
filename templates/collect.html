@@ -74,13 +74,24 @@ collect.html — 方言数据采集
         避免用户先把它填满、点开始检索时却无词条可挂。
         命中后 selectTarget() 会调用 setRecordEnabled(true) 解锁。
         ============================================================ -->
-        <div class="cf-recordblock is-off" id="cfRecordBlock">
+        <div class="cf-recordblock is-off record-area" id="cfRecordBlock">
         <!-- ---------- 方言区 / 方言点 ---------- -->
         <div class="cf-row cf-row--flush">
             <label class="cf-label" for="recRegion">方言区/方言点</label>
             <input class="cf-input" type="text" id="recRegion"
-                   placeholder="如北京官话、粤语-广州话">
+                   list="regionOptions" autocomplete="off"
+                   placeholder="填行政区全称，如 湖南省常德市"
+                   oninput="onRegionInput()">
+            <!-- 候选来自 region 表（95 个调查点位）：选中候选就带上点位编码，
+                 录音才能挂到具体点位的条目编号上、出现在检索页里 -->
+            <datalist id="regionOptions">
+                {% for r in region_points %}
+                <option value="{{ r.name }}" label="{{ r.dialect or '' }}"></option>
+                {% endfor %}
+            </datalist>
         </div>
+        <!-- 点位解析结果一句提示（有编码＝能挂编号；无编码＝只入库不显示） -->
+        <div class="cf-note cf-region-tip" id="regionTip" hidden></div>
 
         <!-- ---------- 声母 / 韵母 / 声调 ---------- -->
         <div class="cf-row">
@@ -113,14 +124,24 @@ collect.html — 方言数据采集
         <div class="ipa-keyboard" id="ipaKeyboard" style="display:none;"></div>
 
         <!-- ---------- 录音或上传音频 ---------- -->
-        <div class="cf-row">
+        <div class="cf-row cf-row--audio">
             <span class="cf-label">录音或上传音频</span>
             <input type="file" id="recAudio" name="audio_file" accept="audio/*" hidden>
             <label class="cf-btn cf-btn--file" for="recAudio">选择文件</label>
             <button type="button" id="recBtn" class="cf-btn cf-btn--file record-btn"
+                    aria-pressed="false"
                     onclick="toggleRecording(event)">开始录音</button>
-            <!-- 计时器：录音中由脚本显示（main.js 只负责写时间） -->
+            <!-- 计时器：录音中实时走秒，录完保留时长（main.js 控制显示） -->
             <span class="cf-timer record-timer" id="recTimer">00:00</span>
+            <!-- 音量条：录音时显示电平，太小声一眼能看出来 -->
+            <span class="record-level" aria-hidden="true"><i></i></span>
+            <!-- 录音说明：录完可试听；「删除重录」由 main.js 生成 -->
+            <span class="record-hint" id="recHint">最长 2 分钟</span>
+        </div>
+        <!-- 录音状态 + 试听播放器（main.js 填充） -->
+        <div class="cf-audio-bar">
+            <span class="record-status" hidden></span>
+            <div class="record-holder" hidden></div>
         </div>
         </div><!-- /.cf-recordblock -->
 
@@ -160,6 +181,58 @@ function categoryLabel(cat) {
 /** 当前正在为哪个词条补充读音（同名多音字时由用户点选） */
 let targetEntryId = null;
 
+// ---------------------------------------------------------------------------
+// 方言点位候选：录音要落到具体点位上才能生成条目编号、出现在检索页，
+// 所以输入框配一份候选清单（行政区全称 / 简称 / 地区码都能认）。
+// ---------------------------------------------------------------------------
+// region_points 由 /collect 路由传入；独立渲染模板（测试）时可能没有，兜个空表
+const REGION_POINTS = {{ (region_points or []) | tojson }};
+const REGION_NAME = {};     // 名称/简称 → 地区码
+const REGION_CODE_2_NAME = {};
+REGION_POINTS.forEach(function (r) {
+    REGION_CODE_2_NAME[r.code] = r.name;
+    [r.name, r.short_name].forEach(function (k) {
+        if (k && !(k in REGION_NAME)) REGION_NAME[k] = r.code;
+    });
+});
+
+/** 把用户填的方言点解析成地区码；解析不到返回空串 */
+function resolveRegionCode(text) {
+    const raw = (text || '').trim();
+    if (!raw) return '';
+    if (/^\d{6,}$/.test(raw)) return REGION_CODE_2_NAME[raw] ? raw : '';
+    if (REGION_NAME[raw]) return REGION_NAME[raw];
+    // 兼容「西南官话-湖南省常德市」「湖南 常德」这类写法
+    const parts = raw.split(/[-\/—－\s　]+/).filter(Boolean);
+    for (let i = parts.length - 1; i >= 0; i--) {
+        if (REGION_NAME[parts[i]]) return REGION_NAME[parts[i]];
+    }
+    // 再退一步：包含匹配（「常德」→ 湖南省常德市）
+    for (const name in REGION_NAME) {
+        if (name.indexOf(raw) >= 0) return REGION_NAME[name];
+    }
+    return '';
+}
+
+/** 输入方言点时实时提示：能不能对上点位 */
+function onRegionInput() {
+    const input = document.getElementById('recRegion');
+    const tip = document.getElementById('regionTip');
+    if (!input || !tip) return;
+    const text = input.value.trim();
+    if (!text) { tip.hidden = true; tip.textContent = ''; return; }
+    const code = resolveRegionCode(text);
+    tip.hidden = false;
+    if (code) {
+        tip.className = 'cf-note cf-region-tip is-ok';
+        tip.textContent = '已对上调查点位：' + REGION_CODE_2_NAME[code] + '（' + code + '）';
+    } else {
+        tip.className = 'cf-note cf-region-tip is-bad';
+        tip.textContent = '没找到这个点位：录音照样入库，但不会出现在检索页。'
+                        + '建议填行政区全称，如「湖南省常德市」。';
+    }
+}
+
 /**
  * 锁定 / 解锁下方「方言区 + 声韵调 + IPA + 录音」录入区。
  * 没有命中词条时这些控件没有落点，全部 disabled 并灰显；
@@ -175,6 +248,11 @@ function setRecordEnabled(on) {
         });
     const submit = document.getElementById('cfSubmit');
     if (submit) submit.textContent = on ? '保存方言读音' : '开始检索';
+    // 浏览器不允许在这个地址上录音时，解锁也别把录音按钮点亮
+    if (on && typeof recEnvProblem === 'function' && recEnvProblem()) {
+        const btn = document.getElementById('recBtn');
+        if (btn) btn.disabled = true;
+    }
 }
 
 /** 渲染某词条已有的方言记录（有多少条列多少条） */
@@ -190,13 +268,16 @@ function renderRecords(entryId, container) {
             let html = '<p>已有方言记录（' + records.length + ' 条）：</p><ul>';
             records.forEach(rec => {
                 html += '<li>' + rec.dialect_region
+                     + (rec.entry_code
+                        ? '　<span class="rec-code">' + rec.entry_code + '</span>'
+                        : '　<span class="rec-code is-none">未挂编号</span>')
                      + '　声：' + (rec.ipa_sheng || '—')
                      + '　韵：' + (rec.ipa_yun || '—')
                      + '　调：' + (rec.ipa_diao || '—')
                      + '　IPA：' + (rec.ipa || '—')
                      + (rec.audio_url
                         ? '　<audio controls preload="none" src="' + rec.audio_url + '" style="height:24px;"></audio>'
-                        : '')
+                        : '　<span class="rec-noaudio">（无音频）</span>')
                      + '</li>';
             });
             html += '</ul>';
@@ -311,17 +392,43 @@ function submitRecord() {
         return;
     }
 
+    // 录音还在进行中就点保存，会把半截音频存进去 —— 先让用户停表
+    const block = document.getElementById('cfRecordBlock');
+    const recBtn = document.getElementById('recBtn');
+    if (recBtn && recBtn.classList.contains('recording')) {
+        showRecordMsg('正在录音，请先点「停止录音」再保存。', false);
+        return;
+    }
+
+    const fileInput = document.getElementById('recAudio');
+    let audioFile = (fileInput && fileInput.files.length) ? fileInput.files[0] : null;
+    // 个别浏览器不允许脚本写 input.files，取内存里的那份兜底
+    if (!audioFile && typeof getRecordedFile === 'function') {
+        audioFile = getRecordedFile(block);
+    }
+    if (audioFile && audioFile.size > 20 * 1024 * 1024) {
+        showRecordMsg('音频超过 20 MB，请录短一点或压缩后再传。', false);
+        return;
+    }
+    if (!audioFile) {
+        showRecordMsg('提示：本次没有音频，只保存文字读音。要录音请点「开始录音」。', false);
+    }
+
     const formData = new FormData();
     formData.append('entry_id', targetEntryId);
     formData.append('dialect_region', region);
+    // 点位编码：能对上就带上，后端就不用猜（猜不到录音挂不上编号）
+    formData.append('region_code', resolveRegionCode(region));
     formData.append('ipa_sheng', document.getElementById('recSheng').value.trim());
     formData.append('ipa_yun', document.getElementById('recYun').value.trim());
     formData.append('ipa_diao', document.getElementById('recDiao').value.trim());
     formData.append('ipa', document.getElementById('ipaInput').value.trim());
-    const fileInput = document.getElementById('recAudio');
-    if (fileInput && fileInput.files.length) {
-        formData.append('audio_file', fileInput.files[0]);
+    if (audioFile) {
+        formData.append('audio_file', audioFile, audioFile.name || 'recording.webm');
     }
+
+    const submitBtn = document.getElementById('cfSubmit');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '保存中…'; }
 
     fetch('/api/records', { method: 'POST', body: formData })
         .then(r => r.json())
@@ -331,11 +438,24 @@ function submitRecord() {
                 ['recRegion', 'recSheng', 'recYun', 'recDiao', 'ipaInput'].forEach(id => {
                     document.getElementById(id).value = '';
                 });
-                if (fileInput) fileInput.value = '';
+                // 连录音预览一起清掉，避免下一轮把上一条音频重复提交
+                if (typeof clearRecordedAudio === 'function') {
+                    clearRecordedAudio(block);
+                } else if (fileInput) {
+                    fileInput.value = '';
+                }
+                const tip = document.getElementById('regionTip');
+                if (tip) { tip.hidden = true; tip.textContent = ''; }
                 renderRecords(targetEntryId, document.getElementById('cfRecords'));
             }
         })
-        .catch(err => showRecordMsg('提交失败：' + err.message, false));
+        .catch(err => showRecordMsg('提交失败：' + err.message, false))
+        .finally(() => {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = targetEntryId ? '保存方言读音' : '开始检索';
+            }
+        });
 }
 
 // 类别切换时自动重搜；带关键词进入页面时自动搜索
@@ -345,15 +465,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (document.getElementById('collectKeyword').value.trim()) searchEntries();
         });
     });
-
-    // 录音计时器：main.js 切换 .recording 类，这里跟着显示/隐藏
-    const recBtn = document.getElementById('recBtn');
-    const timer = document.getElementById('recTimer');
-    if (recBtn && timer) {
-        new MutationObserver(function () {
-            timer.classList.toggle('is-on', recBtn.classList.contains('recording'));
-        }).observe(recBtn, { attributes: true, attributeFilter: ['class'] });
-    }
 
     // 初始：还没有目标词条，录入区锁住
     setRecordEnabled(false);

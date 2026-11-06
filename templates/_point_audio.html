@@ -1,0 +1,13 @@
+{% macro point_audio(audio_file, label="") %}
+<div class="sr-player point-audio">
+    <button type="button" class="sr-play"
+            aria-label="{{ label or '播放方言录音' }}"></button>
+    <span class="sr-body">
+        <span class="sr-time">0:00/0:00</span>
+        <span class="sr-track"><span class="sr-fill"></span></span>
+    </span>
+    <span class="sr-sound" aria-hidden="true"></span>
+    <audio preload="none"
+           src="{{ url_for('idx_serve_audio', filename=audio_file) }}"></audio>
+</div>
+{% endmacro %}

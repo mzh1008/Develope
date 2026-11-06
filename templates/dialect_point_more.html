@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_point_audio.html" import point_audio %}
+{% block title %}{{ kind_meta[kind].label }} · {{ region_label }}{% endblock %}
+
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
+
+{% block content %}
+<div class="dialect-v2-page dialect-v2-detail-page">
+    <header class="point-detail-heading">
+        <h1>方言点数据展示</h1>
+        <p>{{ region.name }}{% if region.dialect %} · {{ region.dialect }}{% endif %}</p>
+        <div class="point-detail-nav-row">
+            <nav class="point-detail-tabs" aria-label="方言数据分类">
+                {% for tab_kind, meta in kind_meta.items() %}
+                <a class="point-detail-tab{% if tab_kind == kind %} is-active{% endif %}"
+                   href="{{ url_for('dialect_point_more', code=region.code, kind=tab_kind) }}"
+                   {% if tab_kind == kind %}aria-current="page"{% endif %}>
+                    <span class="point-detail-tab-dot" aria-hidden="true"></span>
+                    <span>{{ meta.label }}</span>
+                </a>
+                {% endfor %}
+            </nav>
+            <button type="button" class="point-detail-refresh" onclick="window.location.reload()">
+                换一批
+            </button>
+        </div>
+    </header>
+
+    <section class="point-detail-panel" data-kind="{{ kind }}">
+        {% if not records %}
+        <p class="point-detail-empty">该分类暂无数据</p>
+        {% endif %}
+
+        {% if kind == "char" %}
+            {% for item in records %}
+            <article class="point-detail-char">
+                <div class="point-detail-word">
+                    <span>{{ item.pinyin or "—" }}</span>
+                    <strong>{{ item.word }}</strong>
+                </div>
+
+                <div class="point-detail-meta">
+                    <span>单　字</span>
+                    <a href="{{ url_for('apply_modify_page', entry_id=item.legacy_entry_id) }}">
+                        数据有问题<br>我要修改
+                    </a>
+                </div>
+
+                <div class="point-detail-phon">
+                    <span>声母：{{ item.shengmu or "—" }}</span>
+                    <span>韵母：{{ item.yunmu or "—" }}</span>
+                    <span>声调：{{ item.shengdiao or "—" }}</span>
+                </div>
+
+                <div class="point-detail-chips">
+                    <span>上古音：{{ item.old or "—" }}</span>
+                    <span>反切上字：{{ item.fanqie_shang or "—" }}</span>
+                    <span>中古音：{{ item.mid or "—" }}</span>
+                    <span>反切下字：{{ item.fanqie_xia or "—" }}</span>
+                </div>
+
+                <div class="point-detail-audios">
+                    {% for audio in item.audio_files %}
+                    <div class="point-audio-line">
+                        <div class="point-audio-meta">
+                            <span>声：{{ audio.ipa_sheng or "—" }}</span>
+                            <span>韵：{{ audio.ipa_yun or "—" }}</span>
+                            <span>调：{{ audio.ipa_diao or "—" }}</span>
+                            <span>IPA：{{ audio.ipa or item.ipa or "—" }}</span>
+                        </div>
+                        {{ point_audio(audio.audio_file, "播放" ~ item.word ~ "的方言录音") }}
+                    </div>
+                    {% endfor %}
+                </div>
+            </article>
+            {% endfor %}
+
+        {% elif kind == "phrase" %}
+            {% for item in records %}
+            <article class="point-detail-line point-detail-line--phrase">
+                <div class="point-detail-line-copy">
+                    <strong>{{ item.word }}</strong>
+                    <span>{{ item.pinyin }}</span>
+                </div>
+                {% if item.audio_files %}
+                <div class="point-detail-line-audio">
+                    {% for audio in item.audio_files %}
+                    {{ point_audio(audio.audio_file, "播放" ~ item.word ~ "的方言录音") }}
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </article>
+            {% endfor %}
+
+        {% elif kind == "sentence" %}
+            {% for item in records %}
+            <article class="point-detail-line point-detail-line--sentence">
+                <div class="point-detail-line-copy">
+                    <strong>{{ item.word }}</strong>
+                </div>
+                {% if item.audio_files %}
+                <div class="point-detail-line-audio">
+                    {% for audio in item.audio_files %}
+                    {{ point_audio(audio.audio_file, "播放该句子的方言录音") }}
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </article>
+            {% endfor %}
+
+        {% elif kind == "passage" %}
+            {% for item in records %}
+            <article class="point-detail-passage">
+                <div class="point-detail-passage-copy">
+                    <h2>{{ item.topic }}</h2>
+                    <p>{{ item.content }}</p>
+                </div>
+                {% if item.audio_files %}
+                <div class="point-detail-passage-audios">
+                    {% for audio in item.audio_files %}
+                    {{ point_audio(audio.audio_file, "播放" ~ item.topic ~ "的方言录音") }}
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </article>
+            {% endfor %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sr_common.js', v='20261105-dialect-v16') }}"></script>
+{% endblock %}

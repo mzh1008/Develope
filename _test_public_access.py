@@ -52,8 +52,8 @@ print("===== A. 匿名访客：首页即内容展示（不再跳登录） ====="
 anon = app.test_client()
 r = anon.get("/")
 check("匿名首页 /", r, 200,
-      contains=["方言录音选介", "汉语方言采录展示平台", "hs-region",
-                "sr-player", "不用登录", "索引总览"])
+      contains=["点击气泡查看方言点数据", "汉语方言采录展示平台", "home-map-spot",
+                "home-map-module", "dialect-point"])
 # 确认不是登录页：登录页有「登录」标题和账号输入框
 if "au-title" in r.get_data(as_text=True) and "登录" in r.get_data(as_text=True):
     print("[FAIL] 匿名首页竟然渲染出了登录卡片")
@@ -61,7 +61,7 @@ if "au-title" in r.get_data(as_text=True) and "登录" in r.get_data(as_text=Tru
 else:
     print("[PASS] 匿名首页不是登录页")
 
-check("匿名首页 /index", anon.get("/index"), 200, contains=["方言录音选介"])
+check("匿名首页 /index", anon.get("/index"), 200, contains=["点击气泡查看方言点数据"])
 
 print("\n===== A2. 匿名检索全链路 =====")
 check("搜索页(词条)", anon.get("/search"), 200, contains=["同音字表"])
@@ -175,10 +175,26 @@ with app.app_context():
         if not good:
             ok = False
 
+        # D5 首页右上角「退出登录」按钮：仅登录态显示（2026-10-29 用户要求）
+        # 注意：匿名侧不能在这里测——外层 with app.app_context() 会被请求复用，
+        # Flask-Login 的 current_user 缓存在 g 上，新 client 也会看到已登录用户。
+        h_auth = c2.get("/").get_data(as_text=True)
+        good = "退出登录" in h_auth and "home-logout" in h_auth
+        print("[%s] 登录态首页显示「退出登录」按钮" % ("PASS" if good else "FAIL"))
+        if not good:
+            ok = False
+
         # 清理测试用户
         db.session.delete(u)
         db.session.commit()
         print("[PASS] 测试用户已删除")
+
+# D5b 未登录首页不显示按钮（必须在 app_context 之外，保证 current_user 不被缓存污染）
+h_anon = app.test_client().get("/").get_data(as_text=True)
+good = "退出登录" not in h_anon and "home-logout" not in h_anon
+print("[%s] 未登录首页不显示「退出登录」按钮" % ("PASS" if good else "FAIL"))
+if not good:
+    ok = False
 
 # 确认无残留
 with app.app_context():

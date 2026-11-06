@@ -36,7 +36,7 @@ base.html — 基础模板（所有页面的"骨架"）
 
     <!-- 引入外部 CSS 和 JS -->
     <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/style.css', v='20261020-home-spacing') }}">
+          href="{{ url_for('static', filename='css/style.css', v='20261105-dialect-v15') }}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -140,7 +140,7 @@ base.html — 基础模板（所有页面的"骨架"）
     如果 JS 放在头部，会阻塞页面渲染，用户会看到白屏。
     放在底部可以让页面先显示出来，再加载交互功能。
     -->
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='20261105-point-figma-v2') }}"></script>
 
     <!--
     全局音频互斥：同一时间只允许一个音频播放。

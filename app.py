@@ -228,6 +228,153 @@ def idx_fetch_one(sql, params=None):
     return rows[0] if rows else None
 
 
+# ============================================================================
+# 录音入库辅助：音频体检 / 点位解析 / 编号挂接
+# ============================================================================
+# 背景（2026-11-01 修复）：
+#   采集页上传的录音原先只写了 audio_record 的 ipa/audio_file/target_id，
+#   region_code、word、entry_code 三列全空 —— 录音确实落盘了，但既不属于
+#   任何方言点位，也挂不上条目编号，于是在检索/详情/条目页里永远看不到，
+#   等于"存进去了但不在相应的库里"。下面三个函数把这条链路补全。
+
+
+def looks_like_audio(file_storage):
+    """
+    用文件头（魔数）粗判上传内容是不是音频，防"改了扩展名的其它文件"。
+
+    只读前 16 字节，不动文件指针（读完 seek 回 0），所以不影响后续 save()。
+    判断不了的一律放行（比如部分编码奇特的 mp3），避免误杀真录音。
+    """
+    try:
+        head = file_storage.stream.read(16)
+        file_storage.stream.seek(0)
+    except Exception:
+        return True
+    if not head:
+        return False
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":      # wav
+        return True
+    if head[:4] == b"OggS":                                 # ogg / opus
+        return True
+    if head[:4] == b"\x1aE\xdf\xa3":                        # webm（EBML 容器）
+        return True
+    if head[:3] == b"ID3":                                  # mp3（带 ID3 标签）
+        return True
+    if head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"\xff\xf1"):
+        return True                                        # mp3（裸帧）
+    if head[4:8] == b"ftyp":                                # m4a / mp4（Safari 录音）
+        return True
+    if head[:4] == b"fLaC":                                 # flac
+        return True
+    if head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC"):
+        return True                                        # aiff
+    if head[:4] == b"#!AMR":                                # amr
+        return True
+    return False
+
+
+def resolve_region_code(text):
+    """
+    把用户在采集页填的「方言区/方言点」文字解析成 region.code。
+
+    支持四种写法（大小写/空格不敏感）：
+      1. 直接写地区码：'430700'
+      2. 全称：'湖南省常德市'
+      3. 简称：'常德市' / '常德'
+      4. 带方言类型：'西南官话-湖南省常德市'（取最后一段再匹配）
+    解析不到返回 ""（录音仍入库，只是不挂点位、不生成编号）。
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return ""
+    candidates = [raw]
+    for sep in ("-", "—", "－", "/", "　", " "):
+        if sep in raw:
+            candidates.extend(p.strip() for p in raw.split(sep) if p.strip())
+    try:
+        for cand in candidates:
+            if cand.isdigit() and len(cand) in (6, 8, 9, 12):
+                row = idx_fetch_one(
+                    "select code from region where code = :c", {"c": cand})
+                if row:
+                    return row["code"]
+            row = idx_fetch_one(
+                "select code from region where name = :n or short_name = :n "
+                "order by level limit 1", {"n": cand})
+            if row:
+                return row["code"]
+        # 退一步：按名称模糊匹配（'常德' → 湖南省常德市），取最短名称的那条
+        like = "%" + _like_escape(raw) + "%"
+        row = idx_fetch_one(
+            "select code from region where name like :l or short_name like :l "
+            "order by length(name), code limit 1", {"l": like})
+        return row["code"] if row else ""
+    except Exception:
+        return ""
+
+
+def attach_audio_to_index(record):
+    """
+    把一条录音挂到 entry_index 的某个 ZI 条目上，并回填音频字段。
+
+    匹配规则（保守，不猜、不打乱别人的编号）：
+      1. 该点位 + 该字在 entry_index 里的候选条目；
+      2. 首选 IPA 完全一致的（送气符 ' 与 ʰ 视为等价）；
+      3. 没有 IPA 或对不上时，只有唯一候选才挂（多音字留空，等人工对齐）；
+      4. 挂上后重算该编号的 audio_file（取文件名最小的作主录音）与 audio_count。
+
+    只动这一条录音与它挂到的那个编号，不触发整点位重排，
+    所以不会把已有录音的编号搅乱。
+
+    返回 (entry_code, map_method)；挂不上时返回 ("", "")。
+    """
+    region_code = (record.region_code or "").strip()
+    word = (record.word or "").strip()
+    if not region_code or not word or not (record.audio_file or "").strip():
+        return "", ""
+
+    rows = idx_fetch_all(
+        "select code, ipa from entry_index "
+        "where category = 'ZI' and region_code = :rc and word = :w",
+        {"rc": region_code, "w": word})
+    if not rows:
+        return "", ""
+
+    ipa = (record.ipa or "").strip()
+    code, method = "", ""
+    if ipa:
+        for r in rows:
+            if (r["ipa"] or "") == ipa:
+                code, method = r["code"], "精确"
+                break
+        if not code:
+            norm = ipa.replace("'", "ʰ").replace("ʼ", "ʰ")
+            for r in rows:
+                if (r["ipa"] or "").replace("'", "ʰ").replace("ʼ", "ʰ") == norm:
+                    code, method = r["code"], "精确(归一化)"
+                    break
+    if not code and len(rows) == 1:
+        code, method = rows[0]["code"], "唯一"
+    if not code:
+        return "", ""
+
+    with idx_engine.begin() as conn:
+        conn.execute(
+            text("update audio_record set entry_code = :c, map_method = :m "
+                 "where id = :i"),
+            {"c": code, "m": method, "i": record.id})
+        agg = conn.execute(
+            text("select count(*) as n, min(audio_file) as f from audio_record "
+                 "where entry_code = :c and audio_file is not null "
+                 "and audio_file != ''"), {"c": code}).mappings().first()
+        if agg:
+            conn.execute(
+                text("update entry_index set audio_file = :f, audio_count = :n "
+                     "where code = :c"),
+                {"f": agg["f"] or "", "n": agg["n"] or 0, "c": code})
+    return code, method
+
+
 # pos_status 三态的中文说明（供模板展示）
 POS_STATUS_TEXT = {
     "已映射": "该读音已唯一对应一条音韵地位",
@@ -397,11 +544,21 @@ def idx_entry(code):
 
 @app.route("/index/audio/<path:filename>")
 def idx_serve_audio(filename):
-    """索引页音频播放（免登录）：仅限 single_audio/ 与 passage_audio/ 下的调查录音。"""
-    if not (filename.startswith("single_audio/") or filename.startswith("passage_audio/")):
+    """
+    索引页音频播放（免登录）。
+
+    两类来源：
+      · 调查录音：single_audio/…、passage_audio/…（相对项目根目录）
+      · 用户录音：采集页录制的 wav/webm/m4a 等，落在 static/uploads/ 下，
+        文件名没有前缀。2026-11-01 起放行 —— 否则用户刚录的音频即使挂上了
+        编号，点播放也是 404。
+    """
+    if filename.startswith("single_audio/") or filename.startswith("passage_audio/"):
+        return send_from_directory(
+            os.path.dirname(os.path.abspath(__file__)), filename)
+    if "/" in filename or "\\" in filename or filename.startswith("."):
         abort(404)
-    return send_from_directory(
-        os.path.dirname(os.path.abspath(__file__)), filename)
+    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
 
 @app.route("/admin/resync", methods=["GET", "POST"])
@@ -803,89 +960,440 @@ def register_profile():
 # 路由三：主页面
 # ============================================================================
 
+# 首页地图气泡。坐标取自 Figma 409×262 画板，top 在模板中统一减去
+# 顶部 25 个设计像素，因为站点已有全局顶栏。
+HOME_MAP_SPOTS = (
+    {"name": "安徽省安庆市潜山市", "code": "340824", "left": 287, "top": 163, "width": 41, "kind": "pill"},
+    {"name": "安徽省阜阳市", "code": "341200", "left": 251, "top": 165, "width": 29, "kind": "pill"},
+    {"name": "山东省德州市乐陵市", "code": "371481", "left": 277, "top": 142, "width": 39, "kind": "pill"},
+    {"name": "山东省菏泽市", "code": "371700", "left": 263, "top": 153, "width": 28, "kind": "pill"},
+    {"name": "江西省南昌市", "code": "360100", "left": 259, "top": 176, "width": 28, "kind": "pill"},
+    {"name": "江西省宜春市", "code": "360900", "left": 263, "top": 190, "width": 28, "kind": "pill"},
+    {"name": "河北省邯郸市", "code": "130400", "left": 323, "top": 105, "width": 28, "kind": "pill"},
+    {"name": "河南省信阳市", "code": "411500", "left": 273, "top": 116, "width": 28, "kind": "pill"},
+    {"name": "河南省漯河市", "code": "411100", "left": 277, "top": 128, "width": 28, "kind": "pill"},
+    {"name": "河南省濮阳市", "code": "410900", "left": 307, "top": 129, "width": 28, "kind": "pill"},
+    {"name": "河北省邯郸市大名县", "code": "130425", "left": 261, "top": 97, "width": 41, "kind": "pill"},
+    {"name": "河北省石家庄市新乐市", "code": "130184", "left": 307, "top": 116, "width": 43, "kind": "pill"},
+    {"name": "浙江省宁波市慈溪县周巷镇", "code": "33028201", "left": 295, "top": 175, "width": 52, "kind": "pill"},
+    {"name": "辽宁省沈阳市大东区", "code": "210104", "left": 305, "top": 95, "width": 40, "kind": "pill"},
+    {"name": "河北省邢台市威县", "code": "130533", "left": 282, "top": 106, "width": 35, "kind": "pill"},
+    {"name": "广东省汕头市", "code": "440500", "left": 239, "top": 212, "width": 28, "kind": "pill"},
+    {"name": "福建省泉州市", "code": "350500", "left": 253, "top": 201, "width": 29, "kind": "pill"},
+    {"name": "贵州省毕节市", "code": "522400", "left": 155, "top": 203, "width": 28, "kind": "pill"},
+    {"name": "广东省江门市", "code": "440700", "left": 184, "top": 212, "width": 28, "kind": "pill"},
+    {"name": "内蒙古自治区赤峰市", "code": "150400", "left": 295, "top": 188, "width": 39, "kind": "pill"},
+    {"name": "甘肃省定西市漳县", "code": "621125", "left": 289, "top": 201, "width": 36, "kind": "pill"},
+    {"name": "宁夏回族自治区银川市永宁县胜利乡胜利村", "code": "64012101", "left": 269, "top": 214, "width": 80, "kind": "pill"},
+
+    {"name": "云阳县", "code": "500235", "left": 173, "top": 100, "width": 21, "kind": "pin"},
+    {"name": "新化县", "code": "431322", "left": 199, "top": 157, "width": 21, "kind": "pin"},
+    {"name": "浏阳市", "code": "430181", "left": 237, "top": 142, "width": 21, "kind": "pin"},
+    {"name": "竹溪县", "code": "420324", "left": 175, "top": 81, "width": 21, "kind": "pin"},
+    {"name": "竹山县", "code": "420323", "left": 197, "top": 98, "width": 21, "kind": "pin"},
+    {"name": "丹江口市", "code": "420381", "left": 204, "top": 79, "width": 27, "kind": "pin"},
+    {"name": "万州区", "code": "500101", "left": 151, "top": 110, "width": 21, "kind": "pin"},
+    {"name": "合川区", "code": "500117", "left": 138, "top": 142, "width": 21, "kind": "pin"},
+    {"name": "衡阳市", "code": "430400", "left": 229, "top": 178, "width": 21, "kind": "pin"},
+    {"name": "常德市", "code": "430700", "left": 207, "top": 148, "width": 21, "kind": "pin"},
+    {"name": "邵东县", "code": "430521", "left": 209, "top": 177, "width": 21, "kind": "pin"},
+    {"name": "武冈市", "code": "430581", "left": 192, "top": 182, "width": 21, "kind": "pin"},
+    {"name": "洞庭村", "code": "43058101", "left": 182, "top": 190, "width": 21, "kind": "pin"},
+    {"name": "黔江区", "code": "500114", "left": 159, "top": 148, "width": 21, "kind": "pin"},
+    {"name": "湘西土家族苗族自治州", "code": "433100", "left": 162, "top": 157, "width": 30, "kind": "pin pin--large"},
+    {"name": "麻城市", "code": "421181", "left": 243, "top": 100, "width": 21, "kind": "pin"},
+    {"name": "大冶市", "code": "420281", "left": 242, "top": 118, "width": 21, "kind": "pin"},
+    {"name": "恩施州", "code": "422800", "left": 181, "top": 137, "width": 21, "kind": "pin"},
+    {"name": "利川市区", "code": "42280201", "left": 189, "top": 116, "width": 26, "kind": "pin"},
+    {"name": "利川谋道", "code": "42280202", "left": 216, "top": 117, "width": 27, "kind": "pin"},
+    {"name": "建始县", "code": "422822", "left": 210, "top": 110, "width": 21, "kind": "pin"},
+    {"name": "宣恩县", "code": "422825", "left": 193, "top": 108, "width": 20, "kind": "pin"},
+    {"name": "恩施市六角亭", "code": "42280101", "left": 194, "top": 123, "width": 37, "kind": "pin"},
+    {"name": "恩施市红土乡", "code": "42280102", "left": 195, "top": 131, "width": 37, "kind": "pin"},
+)
+
+# 地图内每个方言点的红点位置（Figma 409×262 画板坐标）。
+HOME_MAP_SPOT_DOTS = {
+    "竹溪县": (191, 94),
+    "竹山县": (197, 95),
+    "丹江口市": (212, 94),
+    "云阳县": (182, 116),
+    "万州区": (177, 119),
+    "合川区": (146, 130),
+    "黔江区": (175, 140),
+    "麻城市": (257, 114),
+    "大冶市": (257, 129),
+    "恩施州": (180, 131),
+    "利川市区": (178, 133),
+    "利川谋道": ((182, 128), (182, 131)),
+    "建始县": (189, 124),
+    "宣恩县": (188, 133),
+    "恩施市六角亭": (189, 129),
+    "恩施市红土乡": (189, 129),
+    "常德市": (214, 141),
+    "浏阳市": (243, 154),
+    "湘西土家族苗族自治州": (193, 151),
+    "新化县": (209, 171),
+    "邵东县": (215, 171),
+    "衡阳市": (229, 176),
+    "武冈市": (203, 176),
+    "洞庭村": (203, 179),
+}
+
+
+def _build_home_map_spots():
+    """预计算模板需要的百分比和红点坐标，避免复杂表达式写在 HTML 属性中。"""
+    rendered = []
+    for source in HOME_MAP_SPOTS:
+        spot = dict(source)
+        is_pin = "pin" in spot["kind"]
+        is_large_pin = "pin--large" in spot["kind"]
+        height = 19 if is_large_pin else (9 if is_pin else 7)
+        raw_dots = HOME_MAP_SPOT_DOTS.get(spot["name"])
+        if not raw_dots:
+            dots = []
+        elif isinstance(raw_dots[0], (int, float)):
+            dots = [raw_dots]
+        else:
+            dots = list(raw_dots)
+        spot.update({
+            "has_dot": bool(dots),
+            "dots_json": json.dumps(
+                [{"x": x - 6, "y": y - 29} for x, y in dots],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            "bubble_x": round(spot["left"] - 6 + spot["width"] / 2, 3),
+            "bubble_y": round(spot["top"] - 29 + height / 2, 3),
+            "left_percent": round((spot["left"] - 6) / 397.6 * 100, 3),
+            "top_percent": round((spot["top"] - 29) / 193 * 100, 3),
+            "width_percent": round(spot["width"] / 397.6 * 100, 3),
+        })
+        rendered.append(spot)
+    return tuple(rendered)
+
+
+HOME_MAP_RENDER_SPOTS = _build_home_map_spots()
+
+
+def _label_region_name(region):
+    """优先用地区简称，避免首页气泡文字过长。"""
+    return (region.get("short_name") or region.get("name") or "").strip()
+
+
+POINT_KIND_META = {
+    "char": {"label": "单字", "icon": "字", "category": "ZI"},
+    "phrase": {"label": "短语", "icon": "词"},
+    "sentence": {"label": "句子", "icon": "句"},
+    "passage": {"label": "长篇语料", "icon": "篇"},
+}
+
+
+def _point_char_audio_files(row):
+    """读取某一条点位单字对应的真实录音，按编号优先、同字同点兜底。"""
+    files = []
+    seen = set()
+
+    def add(audio_row):
+        filename = (audio_row.get("audio_file") or "").strip()
+        if not filename or filename in seen:
+            return
+        seen.add(filename)
+        files.append({
+            "audio_file": filename,
+            "ipa": audio_row.get("ipa") or "",
+            "ipa_sheng": audio_row.get("ipa_sheng") or "",
+            "ipa_yun": audio_row.get("ipa_yun") or "",
+            "ipa_diao": audio_row.get("ipa_diao") or "",
+        })
+
+    code = (row.get("code") or "").strip()
+    if code:
+        for audio_row in idx_fetch_all(
+            "select audio_file, ipa, ipa_sheng, ipa_yun, ipa_diao "
+            "from audio_record "
+            "where category = 'single_char' and entry_code = :code "
+            "and trim(coalesce(audio_file, '')) != '' "
+            "order by id limit 4",
+            {"code": code},
+        ):
+            add(audio_row)
+
+    region_code = (row.get("region_code") or "").strip()
+    word = (row.get("word") or "").strip()
+    if region_code and word:
+        for audio_row in idx_fetch_all(
+            "select audio_file, ipa, ipa_sheng, ipa_yun, ipa_diao "
+            "from audio_record "
+            "where category = 'single_char' and region_code = :region_code "
+            "and word = :word and trim(coalesce(audio_file, '')) != '' "
+            "order by id limit 4",
+            {"region_code": region_code, "word": word},
+        ):
+            add(audio_row)
+
+    if not files and (row.get("audio_file") or "").strip():
+        add({
+            "audio_file": row["audio_file"],
+            "ipa": row.get("ipa") or "",
+            "ipa_sheng": row.get("ipa_sheng") or "",
+            "ipa_yun": row.get("ipa_yun") or "",
+            "ipa_diao": row.get("ipa_diao") or "",
+        })
+    return files
+
+
+def _point_char_sequence(region_code, limit=1):
+    """随机取指定方言点的字；有完整拼音和录音的记录优先。"""
+    limit = max(1, min(int(limit or 1), 80))
+    rows = idx_fetch_all(
+        "select code, word, pinyin, shengmu, yunmu, shengdiao, ipa, "
+        "ipa_sheng, ipa_yun, ipa_diao, region_code, region_name, "
+        "old_niu, old_yun, gu_shengmu, gu_yunmu, "
+        "mid_she, mid_deng, mid_hu, mid_diao, mid_yun, mid_niu, "
+        "fanqie_shang, fanqie_xia, audio_file, audio_count, legacy_entry_id "
+        "from entry_index "
+        "where region_code = :code and category = 'ZI' "
+        "and trim(coalesce(word, '')) != '' "
+        "order by "
+        "  case "
+        "    when trim(coalesce(audio_file, '')) != '' "
+        "         and trim(coalesce(pinyin, '')) != '' "
+        "         and trim(coalesce(shengmu, '')) != '' "
+        "         and trim(coalesce(yunmu, '')) != '' "
+        "         and trim(coalesce(shengdiao, '')) != '' then 0 "
+        "    when trim(coalesce(audio_file, '')) != '' then 1 "
+        "    when trim(coalesce(pinyin, '')) != '' "
+        "         and trim(coalesce(shengmu, '')) != '' "
+        "         and trim(coalesce(yunmu, '')) != '' "
+        "         and trim(coalesce(shengdiao, '')) != '' then 2 "
+        "    else 3 "
+        "  end, "
+        "  random() "
+        "limit :limit",
+        {"code": region_code, "limit": limit},
+    )
+
+    if not rows:
+        # 纯录音点位在 entry_index 中没有 ZI 条目；回退到旧 entry 表补
+        # 拼音、声韵调，录音仍严格限定在当前点位。
+        fallback_rows = idx_fetch_all(
+            "select a.word, a.audio_file, a.ipa, a.ipa_sheng, a.ipa_yun, "
+            "a.ipa_diao, coalesce(a.entry_code, '') as code, "
+            "coalesce(e.pinyin, '') as pinyin, "
+            "coalesce(e.shengmu, '') as shengmu, "
+            "coalesce(e.yunmu, '') as yunmu, "
+            "coalesce(e.shengdiao, '') as shengdiao, "
+            "coalesce(e.old_niu, '') as old_niu, "
+            "coalesce(e.old_yun, '') as old_yun, "
+            "coalesce(e.gu_shengmu, '') as gu_shengmu, "
+            "coalesce(e.gu_yunmu, '') as gu_yunmu, "
+            "coalesce(e.mid_she, '') as mid_she, "
+            "coalesce(e.mid_deng, '') as mid_deng, "
+            "coalesce(e.mid_hu, '') as mid_hu, "
+            "coalesce(e.mid_diao, '') as mid_diao, "
+            "coalesce(e.mid_yun, '') as mid_yun, "
+            "coalesce(e.mid_niu, '') as mid_niu, "
+            "coalesce(e.fanqie_shang, '') as fanqie_shang, "
+            "coalesce(e.fanqie_xia, '') as fanqie_xia, "
+            "'' as region_name, :region_code as region_code, 0 as audio_count, "
+            "e.id as legacy_entry_id "
+            "from audio_record a "
+            "left join entry e on e.id = a.target_id "
+            "where a.region_code = :region_code "
+            "and a.category = 'single_char' "
+            "and trim(coalesce(a.audio_file, '')) != '' "
+            "order by "
+            "  case when trim(coalesce(e.pinyin, '')) != '' then 0 else 1 end, "
+            "  random() "
+            "limit :limit",
+            {"region_code": region_code, "limit": limit},
+        )
+        rows = fallback_rows
+
+    for row in rows:
+        row["audio_files"] = _point_char_audio_files(row)
+        if row["audio_files"]:
+            row["audio_file"] = row["audio_files"][0]["audio_file"]
+        row["pinyin"] = (row.get("pinyin") or "").strip()
+        row["shengmu"] = (row.get("shengmu") or "").strip()
+        row["yunmu"] = (row.get("yunmu") or "").strip()
+        row["shengdiao"] = (row.get("shengdiao") or "").strip()
+        row["ipa"] = (row.get("ipa") or "").strip()
+        row["old"] = (
+            (row.get("old_niu") or "") + (row.get("old_yun") or "")
+        ).strip()
+        row["mid"] = (
+            (row.get("mid_she") or "")
+            + (row.get("mid_deng") or "")
+            + (row.get("mid_hu") or "")
+            + (row.get("mid_diao") or "")
+            + (row.get("mid_yun") or "")
+            + (row.get("mid_niu") or "")
+        ).strip()
+    return rows
+
+
+def _point_phrase_sequence(limit=24):
+    """全库随机取短语；只展示短语、拼音和可选录音。"""
+    limit = max(1, min(int(limit or 1), 80))
+    rows = idx_fetch_all(
+        "select p.id, p.word, p.pinyin, p.pinyin_trans "
+        "from phrase_raw p "
+        "where trim(coalesce(p.word, '')) != '' "
+        "and trim(coalesce(p.pinyin, '')) != '' "
+        "order by random() limit :limit",
+        {"limit": limit},
+    )
+    for row in rows:
+        audio_row = idx_fetch_one(
+            "select audio_file from audio_record "
+            "where category = 'phrase' "
+            "and trim(coalesce(audio_file, '')) != '' "
+            "and (target_id = :target_id or word = :word) "
+            "order by case when target_id = :target_id then 0 else 1 end, id "
+            "limit 1",
+            {"target_id": row["id"], "word": row["word"]},
+        )
+        row["audio_file"] = audio_row["audio_file"] if audio_row else ""
+        row["audio_files"] = (
+            [{"audio_file": row["audio_file"]}] if row.get("audio_file") else []
+        )
+    return rows
+
+
+def _point_sentence_sequence(limit=24):
+    """全库随机取句子，不按方言点过滤。"""
+    limit = max(1, min(int(limit or 1), 80))
+    rows = idx_fetch_all(
+        "select s.id, s.word "
+        "from sentence_raw s "
+        "where trim(coalesce(s.word, '')) != '' "
+        "order by random() limit :limit",
+        {"limit": limit},
+    )
+    for row in rows:
+        audio_row = idx_fetch_one(
+            "select audio_file from audio_record "
+            "where category = 'sentence' "
+            "and trim(coalesce(audio_file, '')) != '' "
+            "and (target_id = :target_id or word = :word) "
+            "order by case when target_id = :target_id then 0 else 1 end, id "
+            "limit 1",
+            {"target_id": row["id"], "word": row["word"]},
+        )
+        row["audio_file"] = audio_row["audio_file"] if audio_row else ""
+        row["audio_files"] = (
+            [{"audio_file": row["audio_file"]}] if row.get("audio_file") else []
+        )
+    return rows
+
+
+def _point_passage_sequence(limit=8):
+    """全库随机取长篇语料，并挂上该篇所有可用录音。"""
+    limit = max(1, min(int(limit or 1), 30))
+    rows = idx_fetch_all(
+        "select p.id, p.topic, p.content, "
+        "(select count(*) from audio_record a "
+        " where a.category = 'passage' "
+        " and trim(coalesce(a.audio_file, '')) != '' "
+        " and (a.target_id = p.id or a.word = p.topic)) as audio_count "
+        "from passage_raw p "
+        "where trim(coalesce(p.content, '')) != '' "
+        "order by audio_count desc, random() limit :limit",
+        {"limit": limit},
+    )
+
+    for row in rows:
+        audio_rows = idx_fetch_all(
+            "select audio_file from audio_record "
+            "where category = 'passage' "
+            "and trim(coalesce(audio_file, '')) != '' "
+            "and (target_id = :target_id or word = :topic) "
+            "order by case when target_id = :target_id then 0 else 1 end, id",
+            {"target_id": row["id"], "topic": row["topic"]},
+        )
+        seen = set()
+        row["audio_files"] = []
+        for audio_row in audio_rows:
+            filename = (audio_row.get("audio_file") or "").strip()
+            if filename and filename not in seen:
+                seen.add(filename)
+                row["audio_files"].append({"audio_file": filename})
+    return rows
+
+
+@app.route("/dialect-point/<code>")
+def dialect_point(code):
+    """方言点随机数据展示页。
+
+    字严格按当前方言点抽取，并优先带拼音与录音；词、句、长篇语料
+    按需求从各自总库随机抽取，不限制方言点。
+    """
+    region = idx_fetch_one("select * from region where code = :c", {"c": code})
+    if not region:
+        abort(404)
+
+    char_records = _point_char_sequence(code, limit=1)
+    phrase_records = _point_phrase_sequence(limit=1)
+    sentence_records = _point_sentence_sequence(limit=1)
+    passage_records = _point_passage_sequence(limit=1)
+
+    return render_template(
+        "dialect_point.html",
+        region=region,
+        region_label=_label_region_name(region),
+        char_record=char_records[0] if char_records else None,
+        phrase_record=phrase_records[0] if phrase_records else None,
+        sentence_record=sentence_records[0] if sentence_records else None,
+        passage_record=passage_records[0] if passage_records else None,
+        kind_meta=POINT_KIND_META,
+    )
+
+
+@app.route("/dialect-point/<code>/more/<kind>")
+def dialect_point_more(code, kind):
+    """方言点四类数据详情：字按点位取，其余三类全库随机。"""
+    if kind not in POINT_KIND_META:
+        abort(404)
+    region = idx_fetch_one(
+        "select code, name, short_name, dialect, type from region where code = :c",
+        {"c": code},
+    )
+    if not region:
+        abort(404)
+
+    if kind == "char":
+        records = _point_char_sequence(code, limit=24)
+    elif kind == "phrase":
+        records = _point_phrase_sequence(limit=24)
+    elif kind == "sentence":
+        records = _point_sentence_sequence(limit=24)
+    else:
+        records = _point_passage_sequence(limit=8)
+
+    return render_template(
+        "dialect_point_more.html",
+        region=region,
+        region_label=_label_region_name(region),
+        kind=kind,
+        kind_meta=POINT_KIND_META,
+        records=records,
+    )
+
+
 @app.route("/")
 @app.route("/index")
 def index():
     """
     主页面 — 访客打开网站看到的第一个页面（免登录）。
 
-    【2026-10-19 用户要求】首页不再强制登录：直接展示方言已有内容
-    （统计 + 录音选介 + 入口卡），查看与检索均无需登录；
-    仅「采集 / 个人中心 / 审核」等贡献与管理入口才需要注册登录。
-
-    包含两个核心入口：
-      - "我要查询" → 搜索已有方言数据（免登录）
-      - "我要采集" → 录入新的方言数据（需登录）
+    首页展示湘鄂渝方言地图：地图气泡进入对应方言点的随机数据页；
+    左侧查询 / 采集 / 个人中心入口保持原路由，审核员额外显示审核后台。
     """
-    # 统计数据库中的信息量（用于首页展示）
-    # 展示库无审核状态，全部词条直接计入；申请库统计待审核数
-    stats = {
-        "entry_count": Entry.query.count(),
-        "user_count": User.query.count(),
-        "audio_count": DialectRecord.query.filter(
-            DialectRecord.audio_file != "").count(),
-        "pending_count": (
-            AddRequest.query.filter_by(status="pending").count()
-            + ModifyRequest.query.filter_by(status="pending").count()
-        ),
-    }
-
-    # ---- 首页「方言录音选介」（免登录展示，让访客直接听到方言读音）----
-    # 用户 2026-10-20 要求：湖南、湖北、重庆三省各随机挑选一个行政方言区，
-    # 每次刷新随机更换点位、随机更换展示的字（SQL random()，不缓存）。
-    # 纯音频点位（湖北/重庆全部、湖南大部）没有 entry_code 与 IPA：
-    # 有编号 → 卡片链 /index/entry/<code>；无编号 → 回退链该字词条检索页
-    # （这些记录都带 target_id，检索该字能看到该方言点分组）；拼音按
-    # entry_index（有编号）→ entry 表（target_id）兜底取。
-    showcase = []
-    xeyu_region_rows = idx_fetch_all(
-        "select distinct dialect_region from audio_record "
-        "where category = 'single_char' and audio_file != '' "
-        "and (dialect_region like '湖南省%' or dialect_region like '湖北省%' "
-        "or dialect_region like '重庆市%')")
-    regions_by_prov = defaultdict(list)
-    for row in xeyu_region_rows:
-        rg = row["dialect_region"]
-        for prov in XIANG_E_YU_PROVINCES:
-            if rg.startswith(prov):
-                regions_by_prov[prov].append(rg)
-    # 三省各随机一个点位（某省暂无数据则跳过，保证页面不空）
-    picked = [random.choice(regions_by_prov[prov])
-              for prov in XIANG_E_YU_PROVINCES if regions_by_prov[prov]]
-    for rg in picked:  # 列顺序保持 湖南→湖北→重庆
-        recs = idx_fetch_all(
-            "select r.word, r.ipa, r.audio_file, r.entry_code, "
-            "coalesce(ei.pinyin, e.pinyin) as pinyin "
-            "from audio_record r "
-            "left join entry_index ei on ei.code = r.entry_code "
-            "left join entry e on e.id = r.target_id "
-            "where r.category = 'single_char' and r.audio_file != '' "
-            "and r.dialect_region = :rg "
-            "order by random() limit 3", {"rg": rg})
-        if recs:
-            showcase.append({"region": rg, "records": recs})
-
-    # 语料贡献者申请相关（首页入口状态）
-    # 注意：匿名访客没有 is_reviewer / id 属性，必须先判断 is_authenticated
-    contributor_status = None   # 当前用户的申请状态：pending / approved / rejected / None
-    if current_user.is_authenticated:
-        if current_user.is_reviewer:
-            contributor_status = "is_reviewer"
-        else:
-            my_apply = ContributorApply.query.filter_by(
-                applicant_id=current_user.id
-            ).order_by(ContributorApply.created_at.desc()).first()
-            if my_apply:
-                contributor_status = my_apply.status
-    # 待投票的申请数（供语料贡献人查看）
-    pending_apply_count = ContributorApply.query.filter_by(status="pending").count()
-
     return render_template(
         "index.html",
-        stats=stats,
-        showcase=showcase,
-        contributor_status=contributor_status,
-        pending_apply_count=pending_apply_count,
+        home_map_spots=HOME_MAP_RENDER_SPOTS,
     )
 
 
@@ -2307,7 +2815,16 @@ def collect():
 
     # GET 请求 — 显示采集页面
     keyword = request.args.get("word", "").strip()
-    return render_template("collect.html", keyword=keyword)
+    # 方言点位候选：录音要落到具体点位上才有编号（存进索引库），
+    # 所以输入框带一份候选清单（行政区全称 + 简称 + 方言类型）。
+    try:
+        region_points = idx_fetch_all(
+            "select code, name, short_name, dialect, level from region "
+            "order by code")
+    except Exception:
+        region_points = []
+    return render_template("collect.html", keyword=keyword,
+                           region_points=region_points)
 
 
 @app.route("/collect/add", methods=["GET", "POST"])
@@ -3013,10 +3530,14 @@ def api_entry_records(entry_id):
         {
             "id": rec.id,
             "dialect_region": rec.dialect_region,
+            "region_code": rec.region_code or "",
+            "word": rec.word or entry.word,
             "ipa": rec.ipa,
             "ipa_sheng": rec.ipa_sheng,
             "ipa_yun": rec.ipa_yun,
             "ipa_diao": rec.ipa_diao,
+            "entry_code": rec.entry_code or "",
+            "map_method": rec.map_method or "",
             "audio_file": rec.audio_file,
             "audio_url": url_for("serve_audio", filename=rec.audio_file) if rec.audio_file else "",
         }
@@ -3032,12 +3553,22 @@ def api_create_record():
 
     表单参数：
       entry_id        必填，所属词条 id
-      dialect_region  必填，方言区/方言点名称
-      ipa             可选，国际音标（语音识别结果后期回填）
+      dialect_region  必填，方言区/方言点名称（行政区全称或简称都行）
+      region_code     可选，方言点位编码（前端从候选列表里选中时带上，
+                      带上就不再靠名称猜，最准）
+      ipa_sheng/ipa_yun/ipa_diao/ipa  可选，声韵调与完整音标
       audio_file      可选，音频文件（浏览器录音或上传）
 
+    入库落点（2026-11-01 修复，原来只会写 ipa + audio_file，录音挂不上库）：
+      1. audio_record       —— 一行一条读音，带 region_code / word / 音频文件名；
+      2. 编号挂接           —— 按 (点位, 字, IPA) 找到对应的 ZI 条目，
+                              回填 entry_code，录音才会出现在检索与条目页；
+      3. entry_index        —— 回填该编号的 audio_file / audio_count（派生索引）。
+
     返回 JSON：
-      {"success": true, "record_id": 1, "message": "..."}
+      {"success": true, "record_id": 1687, "entry_code": "ZI-430700-000012",
+       "region_code": "430700", "map_method": "精确", "audio_url": "/audio/x.webm",
+       "message": "..."}
     """
     entry_id = request.form.get("entry_id", type=int)
     entry = Entry.query.get_or_404(entry_id)
@@ -3048,20 +3579,50 @@ def api_create_record():
     if not dialect_region:
         return jsonify({"success": False, "message": "请填写方言区/方言点名称。"}), 400
 
-    # 处理音频文件（浏览器录音或本地文件）
+    # ---- 1. 解析方言点位编码 ----
+    region_code = (request.form.get("region_code") or "").strip()
+    if region_code:
+        row = idx_fetch_one("select code from region where code = :c",
+                            {"c": region_code})
+        region_code = row["code"] if row else ""
+    if not region_code:
+        region_code = resolve_region_code(dialect_region)
+
+    # ---- 2. 音频体检（格式 → 空文件 → 文件头 → 体积）----
     audio_filename = ""
     audio_file = request.files.get("audio_file")
     if audio_file and audio_file.filename:
         if not allowed_audio_file(audio_file.filename):
-            return jsonify({"success": False, "message": "音频格式不支持，仅支持 wav/mp3/m4a/ogg/webm/aac。"}), 400
+            return jsonify({"success": False,
+                            "message": "音频格式不支持，仅支持 wav/mp3/m4a/ogg/webm/aac。"}), 400
+
+        audio_file.stream.seek(0, os.SEEK_END)
+        size = audio_file.stream.tell()
+        audio_file.stream.seek(0)
+        if size <= 0:
+            return jsonify({"success": False,
+                            "message": "音频文件是空的（0 字节），请重新录制。"}), 400
+        max_bytes = app.config["MAX_CONTENT_LENGTH"]
+        if max_bytes and size > max_bytes:
+            return jsonify({"success": False,
+                            "message": "音频超过 %d MB，请录短一点或压缩后再传。"
+                                       % (max_bytes // (1024 * 1024))}), 400
+        if not looks_like_audio(audio_file):
+            return jsonify({"success": False,
+                            "message": "这个文件不像音频（格式与内容不符），请换一个文件或重新录音。"}), 400
+
         ext = audio_file.filename.rsplit(".", 1)[1].lower()
         audio_filename = f"{uuid.uuid4().hex}.{ext}"
         audio_path = os.path.join(app.config["UPLOAD_FOLDER"], audio_filename)
+        os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
         audio_file.save(audio_path)
 
+    # ---- 3. 写入 audio_record ----
     rec = DialectRecord(
         target_id=entry.id,
         category="single_char",
+        region_code=region_code,
+        word=entry.word,
         dialect_region=dialect_region,
         ipa_sheng=ipa_sheng,
         ipa_yun=ipa_yun,
@@ -3072,11 +3633,54 @@ def api_create_record():
     )
     db.session.add(rec)
     db.session.commit()
+
+    # ---- 4. 挂接条目编号 + 回填派生索引 ----
+    entry_code, map_method = "", ""
+    if audio_filename:
+        try:
+            entry_code, map_method = attach_audio_to_index(rec)
+        except Exception as exc:  # 索引库异常不应让录音白丢
+            app.logger.warning("录音编号挂接失败 record=%s: %s", rec.id, exc)
+
+    # ---- 5. 回话（把落点讲清楚，用户才知道存哪了）----
+    total = DialectRecord.query.filter_by(
+        target_id=entry.id, category="single_char").count()
+    parts = [f"已保存「{entry.word}」在{dialect_region}的方言读音，共 {total} 条。"]
+    if not region_code:
+        parts.append(f"注意：「{dialect_region}」没能对上系统里的方言点位，"
+                     "这条读音暂时不会出现在检索页；请填行政区全称"
+                     "（如「湖南省常德市」）或从输入框下拉候选里选一个。")
+    elif audio_filename and entry_code:
+        parts.append(f"录音已挂到编号 {entry_code}。")
+    elif audio_filename:
+        parts.append("录音已入库；该点位还没有这个字的记音条目，"
+                     "所以暂时没有编号可挂，补录声韵调后重新提交即可对上。")
+    if not audio_filename:
+        parts.append("（本次未附音频）")
+
     return jsonify({
         "success": True,
         "record_id": rec.id,
-        "message": f"已保存「{entry.word}」在{dialect_region}的方言读音，共 {DialectRecord.query.filter_by(target_id=entry.id, category='single_char').count()} 条。",
+        "region_code": region_code,
+        "entry_code": entry_code,
+        "map_method": map_method,
+        "audio_file": audio_filename,
+        "audio_url": url_for("serve_audio", filename=audio_filename) if audio_filename else "",
+        "message": "".join(parts),
     })
+
+
+@app.errorhandler(413)
+def _payload_too_large(error):
+    """上传体积超过 MAX_CONTENT_LENGTH 时给出人能看懂的提示。"""
+    limit = app.config.get("MAX_CONTENT_LENGTH") or 0
+    msg = "上传内容超过 %d MB 上限，请压缩音频或分段上传。" % (limit // (1024 * 1024))
+    if request.path.startswith("/api/"):
+        return jsonify({"success": False, "message": msg}), 413
+    flash(msg, "danger")
+    return redirect(request.referrer or url_for("index"))
+
+
 
 
 # ============================================================================
@@ -3668,4 +4272,19 @@ if __name__ == "__main__":
     #   2. 出错时在网页上显示详细的错误信息
     # 正式上线时务必关闭 debug 模式！
     # host="0.0.0.0" 让同一 WiFi 下的其他设备（手机）也能访问
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    # 【2026-11-01】HTTPS 开关：浏览器只允许 https:// 或 localhost 页面调用麦克风，
+    # 手机用 http://192.168.x.x:5000 打开时录音必然失败。启动前设环境变量
+    # HTTPS=1 且 instance/ 下有自签证书，就用 HTTPS 跑（首次访问点「继续前往」）。
+    # 「启动服务器_HTTPS.bat」会自动生成证书并带上这个开关。
+    _ssl_ctx = None
+    if os.environ.get("HTTPS") == "1":
+        _base = os.path.dirname(os.path.abspath(__file__))
+        _cert = os.path.join(_base, "instance", "dev_cert.pem")
+        _key = os.path.join(_base, "instance", "dev_key.pem")
+        if os.path.exists(_cert) and os.path.exists(_key):
+            _ssl_ctx = (_cert, _key)
+            print("已启用 HTTPS（自签名证书），手机访问 https://<本机IP>:5000")
+        else:
+            print("没找到 instance/dev_cert.pem，仍以 HTTP 启动（手机将无法录音）")
+
+    app.run(debug=True, host="0.0.0.0", port=5000, ssl_context=_ssl_ctx)

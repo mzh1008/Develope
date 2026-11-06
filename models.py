@@ -439,6 +439,24 @@ class DialectRecord(db.Model):
         db.String(128), nullable=False, comment="方言区或方言点名称"
     )
 
+    # ---- 索引体系字段（2026-11-01 补齐模型定义）----
+    # 数据库里 audio_record 早已有这四列（由 index_sync 回填），但 ORM 模型
+    # 之前没声明，导致采集页上传的录音写不进点位/编号，永远挂不上索引。
+    # region_code：方言点位编码（GB/T 2260—2007 到县），对应 region.code
+    # word      ：该录音对应的字目（与 entry_index.word 对齐，映射要用）
+    # entry_code：录音挂到的条目编号（ZI-地区码-流水），由映射算法回填
+    # map_method：映射方式（精确 / 精确(归一化) / 唯一 / 随机 / 满射 …）
+    region_code = db.Column(
+        db.String(16), default="", index=True, comment="方言点位编码（region.code）"
+    )
+    word = db.Column(db.String(32), default="", index=True, comment="录音对应的字目")
+    entry_code = db.Column(
+        db.String(32), default="", index=True, comment="挂接到的条目编号（ZI-…）"
+    )
+    map_method = db.Column(
+        db.String(32), default="", comment="映射方式（精确/唯一/随机…）"
+    )
+
     # ipa：国际音标注音（完整形式，如"我"uo³¹、"帮"pɑŋ⁵⁵）
     # 国际音标（IPA, International Phonetic Alphabet）
     # 是语言学家用来精确记录发音的一套符号系统

@@ -1,31 +1,8 @@
-<!--
-============================================================================
-index.html — 首页（免登录）
-============================================================================
-【UI 改版 2026-10-15】严格按 Figma 设计稿重做：
-  画板「首页——普通用户版本」（3 张入口卡）
-  画板「首页——管理员版本」（4 张入口卡，多「审核后台」）
-
-页面结构（自上而下）：
-  1. 顶栏右侧搜索框（覆盖 nav_actions 区块）
-  2. 主视觉：设计稿素材图「方音怀梓」（static/img/hero-title.png）
-  3. 两张统计卡：已收录方言数据 / 已注册用户
-  4. 【2026-10-19 新增】方言录音选介：按调查点分组的有声词条，免登录试听
-  5. 三～四张入口卡：查询 / 采集 / 个人中心（+ 审核后台）
-  6. 次要信息行：欢迎语、积分、待审核、语料贡献人入口
-
-【2026-10-19 用户要求】首页不再强制登录：访客直接看到以上内容，
-查看与检索均无需登录；仅「采集 / 个人中心 / 成为语料贡献人」等
-贡献入口需注册登录（未登录时入口卡上标「需登录」，点击跳转登录页）。
-============================================================================
--->
 {% extends "base.html" %}
 {% block title %}首页 · 汉语方言采录展示平台{% endblock %}
 
-<!-- 首页画板顶栏左栏是空的（四个大字放在正文当主视觉），这里清空 -->
 {% block brand_mark %}{% endblock %}
 
-<!-- 顶栏右侧：搜索框（设计稿首页样式：米色长条 + 放大镜） -->
 {% block nav_actions %}
 <form class="header-search" method="GET" action="{{ url_for('search') }}" role="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -34,142 +11,140 @@ index.html — 首页（免登录）
     </svg>
     <input type="text" name="keyword" placeholder="请输入关键词" aria-label="搜索关键词">
 </form>
+{% if current_user.is_authenticated %}
+<a href="{{ url_for('logout') }}" class="header-btn home-logout">退出登录</a>
+{% else %}
+<a href="{{ url_for('login') }}" class="header-btn home-login">登录</a>
+{% endif %}
 {% endblock %}
 
 {% block content %}
-{# is-auth：登录用户的次要信息行多一行（问候语+积分），hero 让位补偿以保证一屏不滚动 #}
-<div class="home-page{% if current_user.is_authenticated %} is-auth{% endif %}">
+{% set is_admin = current_user.is_authenticated and current_user.is_reviewer %}
+{% set canvas_class = "home-map-canvas home-map-canvas--admin" if is_admin else "home-map-canvas" %}
+<div class="home-map-page">
+    <div class="{{ canvas_class }}">
+        <img class="home-map-hero"
+             src="{{ url_for('static', filename='img/hero-title.png') }}"
+             alt="方言怀梓">
 
-    <!-- ---------- 主视觉：方音怀梓（设计稿手绘字素材图） ---------- -->
-    <img class="hero-title"
-         src="{{ url_for('static', filename='img/hero-title.png') }}"
-         alt="方音怀梓">
+        <div class="home-map-atlas">
+            <span class="home-map-guide">点击气泡查看方言点数据</span>
 
-    <!-- ---------- 统计卡 ---------- -->
-    <div class="stat-row">
-        <div class="stat-card">
-            <div class="stat-label">已收录方言数据</div>
-            <div class="stat-value">{{ stats.entry_count }} 条</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label">已注册用户</div>
-            <div class="stat-value">{{ stats.user_count }} 位</div>
-        </div>
-    </div>
+            <div class="home-map-figure" aria-label="湘鄂渝方言地图">
+                <img class="home-map-region-img home-map-region-img--yu"
+                     src="{{ url_for('static', filename='img/figma/home-map-yu.png') }}"
+                     alt="">
+                <img class="home-map-region-img home-map-region-img--e"
+                     src="{{ url_for('static', filename='img/figma/home-map-e.png') }}"
+                     alt="">
+                <img class="home-map-region-img home-map-region-img--xiang"
+                     src="{{ url_for('static', filename='img/figma/home-map-xiang.png') }}"
+                     alt="">
+                <button type="button"
+                        class="home-map-region home-map-region--yu"
+                        title="重庆市地图区域"
+                        aria-label="重庆市地图区域"></button>
+                <button type="button"
+                        class="home-map-region home-map-region--e"
+                        title="湖北省地图区域"
+                        aria-label="湖北省地图区域"></button>
+                <button type="button"
+                        class="home-map-region home-map-region--xiang"
+                        title="湖南省地图区域"
+                        aria-label="湖南省地图区域"></button>
+            </div>
 
-    <!-- ---------- 方言录音选介（免登录试听；2026-10-19 新增） ----------
-         2026-10-20 用户要求：湖南/湖北/重庆三省各随机一个行政方言区，
-         每次刷新随机换点、随机换字（随机在 app.py index() 里做）。
-         纯音频点位无三段式编号：卡片回退链到该字的词条检索页。 -->
-    {% if showcase %}
-    <section class="home-showcase">
-        <div class="hs-head">
-            <h2>方言录音选介</h2>
-            <p>湘鄂渝过渡地带 · 湖南/湖北/重庆随机点位，每次刷新更换 —— 全库 {{ stats.audio_count }} 条调查录音，不用登录，直接试听</p>
-            <a class="hs-more" href="{{ url_for('idx_overview') }}">索引总览 →</a>
-        </div>
-        <div class="hs-grid">
-            {% for group in showcase %}
-            <div class="hs-region">
-                <div class="hs-region-name" title="{{ group.region }}">{{ group.region }}</div>
-                {% for rec in group.records %}
-                <div class="hs-item">
-                    {% if rec.entry_code %}
-                    <a class="hs-link" href="{{ url_for('idx_entry', code=rec.entry_code) }}"
-                       title="查看编号 {{ rec.entry_code }} 的详情">
-                    {% else %}
-                    <a class="hs-link" href="{{ url_for('search_entry', keyword=rec.word) }}"
-                       title="查看「{{ rec.word }}」在各方言点的读音（该点位为纯音频调查点，尚未编发三段式编号）">
-                    {% endif %}
-                        <span class="hs-word">{{ rec.word }}</span>
-                        <span class="hs-meta">
-                            {% if rec.pinyin %}<span class="hs-pinyin">{{ rec.pinyin }}</span>{% endif %}
-                            <span class="hs-ipa">{{ rec.ipa or '—' }}</span>
-                            {% if rec.entry_code %}<span class="hs-code">{{ rec.entry_code }}</span>{% endif %}
-                        </span>
-                    </a>
-                    <!-- 精简播放器：与搜索结果/词条详情同一套 markup（样式 .sr-player，交互 sr_common.js） -->
-                    <div class="sr-player">
-                        <button type="button" class="sr-play"
-                                aria-label="播放「{{ rec.word }}」的方言录音"></button>
-                        <span class="sr-body">
-                            <span class="sr-time">0:00/0:00</span>
-                            <span class="sr-track"><span class="sr-fill"></span></span>
-                        </span>
-                        <span class="sr-sound" aria-hidden="true"></span>
-                        <audio preload="none"
-                               src="{{ url_for('serve_audio', filename=rec.audio_file) }}"></audio>
-                    </div>
-                </div>
+            <svg class="home-map-leaders"
+                 viewBox="0 0 397.6 193"
+                 preserveAspectRatio="none"
+                 aria-hidden="true">
+                <defs>
+                    <marker id="home-map-arrow"
+                            viewBox="0 0 5 5"
+                            refX="4.4"
+                            refY="2.5"
+                            markerWidth="2.8"
+                            markerHeight="2.8"
+                            orient="auto">
+                        <path d="M0 0 L5 2.5 L0 5 Z"></path>
+                    </marker>
+                </defs>
+                <g class="home-map-leader-lines"></g>
+                <g class="home-map-dot-layer"></g>
+            </svg>
+
+            <a class="home-map-province home-map-province--e"
+               href="{{ url_for('dialect_point', code='422800') }}"
+               aria-label="查看湖北省方言点数据">鄂</a>
+            <a class="home-map-province home-map-province--xiang"
+               href="{{ url_for('dialect_point', code='433100') }}"
+               aria-label="查看湖南省方言点数据">湘</a>
+            <a class="home-map-province home-map-province--yu"
+               href="{{ url_for('dialect_point', code='500114') }}"
+               aria-label="查看重庆市方言点数据">渝</a>
+
+            <div class="home-map-spots" aria-label="全部方言点">
+                {% for spot in home_map_spots %}
+                <a class="home-map-spot {{ spot.kind }}"
+                   href="{{ url_for('dialect_point', code=spot.code) }}"
+                   title="{{ spot.name }}"
+                   aria-label="查看{{ spot.name }}方言点数据"
+                   data-has-dot="{{ 1 if spot.has_dot else 0 }}"
+                   data-dots="{{ spot.dots_json }}"
+                   data-bubble-x="{{ spot.bubble_x }}"
+                   data-bubble-y="{{ spot.bubble_y }}"
+                   style="left: {{ spot.left_percent }}%;
+                          top: {{ spot.top_percent }}%;
+                          width: {{ spot.width_percent }}%;">
+                    <span class="home-map-spot-label">
+                        {% if spot.name == "湘西土家族苗族自治州" %}
+                        湘西<br>土家族苗族<br>自治州
+                        {% else %}
+                        {{ spot.name }}
+                        {% endif %}
+                    </span>
+                </a>
                 {% endfor %}
             </div>
-            {% endfor %}
         </div>
-    </section>
-    {% endif %}
 
-    <!-- ---------- 入口卡：查询 / 采集 / 个人中心（管理员加「审核后台」） ---------- -->
-    <div class="entry-row{% if current_user.is_reviewer %} is-admin{% endif %}">
-        <a href="{{ url_for('search') }}" class="entry-card">
-            <h2>查询</h2>
-            <p>根据不同的标准查询不同地区的方言</p>
-        </a>
-
-        <a href="{{ url_for('collect') }}" class="entry-card">
-            <h2>采集</h2>
-            <p>成为语料贡献人和我们一起保护方言，运用方言，更有小礼品答谢！</p>
-            {% if not current_user.is_authenticated %}<span class="entry-card-tag">需登录</span>{% endif %}
-        </a>
-
-        <a href="{{ url_for('profile') }}" class="entry-card">
-            <h2>个人中心</h2>
-            <p>查看和编辑自己的个人信息，帮助我们更好地了解您</p>
-            {% if not current_user.is_authenticated %}<span class="entry-card-tag">需登录</span>{% endif %}
-        </a>
-
-        {% if current_user.is_reviewer %}
-        <a href="{{ url_for('review_dashboard') }}" class="entry-card">
-            <h2>审核后台</h2>
-            <p>审核用户提交的方言数据申请，管理语料库质量</p>
-        </a>
-        {% endif %}
-    </div>
-
-    <!-- ---------- 次要信息行 ---------- -->
-    <div class="home-minor">
-        {% if current_user.is_authenticated %}
-        <div>
-            你好，<strong>{{ current_user.username }}</strong>
-            <span class="sep">|</span>当前积分 {{ current_user.points }} 分
-            {% if current_user.is_reviewer %}
-            <span class="sep">|</span>待审核
-            <a href="{{ url_for('review_dashboard') }}">{{ stats.pending_count }} 项</a>
+        <nav class="home-map-modules" aria-label="平台功能">
+            <a class="home-map-module home-map-module--query"
+               href="{{ url_for('search') }}">
+                <span class="home-map-module-copy">
+                    <strong>查询</strong>
+                    <small>根据不同的标准查询不同地区的方言</small>
+                </span>
+            </a>
+            <a class="home-map-module home-map-module--collect"
+               href="{{ url_for('collect') }}">
+                <span class="home-map-module-copy">
+                    <strong>采集</strong>
+                    <small>成为语料贡献人，和我们一起保护方言、运用方言</small>
+                </span>
+            </a>
+            <a class="home-map-module home-map-module--profile"
+               href="{{ url_for('profile') }}">
+                <span class="home-map-module-copy">
+                    <strong>个人中心</strong>
+                    <small>查看和编辑自己的个人信息，帮助我们更好地了解您！</small>
+                </span>
+            </a>
+            {% if is_admin %}
+            <a class="home-map-module home-map-module--review"
+               href="{{ url_for('review_dashboard') }}">
+                <span class="home-map-module-copy">
+                    <strong>审核后台</strong>
+                    <small>投票表决审核语料贡献人申请和审核录入的方言数据</small>
+                </span>
+            </a>
             {% endif %}
-        </div>
-        {% endif %}
+        </nav>
 
-        <div>
-            {% if current_user.is_reviewer %}
-                {% if pending_apply_count %}
-                <a href="{{ url_for('contributor_review') }}">审核语料贡献人申请<span class="badge-dot">{{ pending_apply_count }}</span></a>
-                {% else %}
-                <a href="{{ url_for('contributor_review') }}">语料贡献人申请审核</a>
-                {% endif %}
-            {% elif not current_user.is_authenticated %}
-                <a href="{{ url_for('contributor_apply') }}">登录后可申请成为语料贡献人</a>
-            {% elif contributor_status == 'pending' %}
-                <a href="javascript:void(0)"
-                   onclick="alert('您的申请正在等待语料贡献人投票，请耐心等待。')">成为语料贡献人（审核中）</a>
-            {% else %}
-                <a href="{{ url_for('contributor_apply') }}">我要成为语料贡献人{% if contributor_status == 'rejected' %}（上次未通过，可重新申请）{% endif %}</a>
-            {% endif %}
-        </div>
     </div>
-
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
-<!-- 首页选介区的精简播放器交互（与搜索结果/词条详情共用 sr_common.js） -->
-<script src="{{ url_for('static', filename='js/sr_common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/home_map.js', v='20261103-red-dots-v2') }}"></script>
 {% endblock %}

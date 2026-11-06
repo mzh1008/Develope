@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "_point_audio.html" import point_audio %}
+{% block title %}{{ region_label }} · 方言点数据{% endblock %}
+
+{% macro point_audio_or_empty(audio_file, label) -%}
+{% if audio_file %}
+{{ point_audio(audio_file, label) }}
+{% else %}
+<div class="sr-player point-audio point-audio--empty">
+    <button type="button" class="sr-play" aria-label="暂无方言录音" disabled></button>
+    <span class="sr-body">
+        <span class="sr-time">0:00/0:00</span>
+        <span class="sr-track"><span class="sr-fill"></span></span>
+    </span>
+    <span class="sr-sound" aria-hidden="true"></span>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% block nav_actions %}
+<a href="{{ url_for('index') }}" class="header-btn header-btn--light">返回首页</a>
+{% endblock %}
+
+{% block content %}
+<div class="dialect-v2-page dialect-v2-overview">
+    <header class="dialect-v2-heading">
+        <div class="dialect-v2-region">
+            <h1>{{ region.name }}</h1>
+        </div>
+    </header>
+
+    <div class="dialect-v2-rows">
+        <article class="dialect-v2-row">
+            <div class="dialect-v2-kind">字</div>
+            <div class="dialect-v2-card">
+                <div class="dialect-v2-card-main">
+                    {% if char_record %}
+                    {% set fanqie_text = (char_record.fanqie_shang or "") ~ (char_record.fanqie_xia or "") %}
+                    <div class="dialect-v2-char">
+                        <strong class="dialect-v2-char-glyph">{{ char_record.word }}</strong>
+                        <div class="dialect-v2-fields">
+                            <span><b>拼音：</b>{{ char_record.pinyin or "—" }}</span>
+                            <span><b>声调：</b>{{ char_record.shengdiao or "—" }}</span>
+                            <span><b>声母：</b>{{ char_record.shengmu or "—" }}</span>
+                            <span><b>韵母：</b>{{ char_record.yunmu or "—" }}</span>
+                        </div>
+                        <div class="dialect-v2-char-side">
+                            <div class="dialect-v2-audio">
+                                {{ point_audio_or_empty(char_record.audio_file,
+                                                        "播放" ~ char_record.word ~ "的方言录音") }}
+                            </div>
+                            <div class="dialect-v2-char-meta">
+                                <span title="{{ char_record.mid or '暂无' }}">
+                                    <b>中古音：</b>{{ char_record.mid or "暂无" }}
+                                </span>
+                                <span title="{{ fanqie_text ~ '切' if fanqie_text else '暂无' }}">
+                                    <b>反切：</b>{{ fanqie_text ~ "切" if fanqie_text else "暂无" }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="dialect-v2-empty">暂无单字数据</p>
+                    {% endif %}
+                </div>
+            </div>
+            <a class="dialect-v2-more"
+               href="{{ url_for('dialect_point_more', code=region.code, kind='char') }}">
+                <span>点击查看</span><span>更多数据</span>
+            </a>
+        </article>
+
+        <article class="dialect-v2-row">
+            <div class="dialect-v2-kind">词</div>
+            <div class="dialect-v2-card">
+                <div class="dialect-v2-card-main">
+                    {% if phrase_record %}
+                    <div class="dialect-v2-phrase">
+                        <strong>{{ phrase_record.word }}</strong>
+                        <span class="dialect-v2-field">
+                            <b>拼音：</b>{{ phrase_record.pinyin or "暂无" }}
+                        </span>
+                        <span class="dialect-v2-field">
+                            <b>IPA：</b>{{ phrase_record.get("ipa", "") or "" }}
+                        </span>
+                    </div>
+                    {% if phrase_record.audio_file %}
+                    <div class="dialect-v2-audio">
+                        {{ point_audio(phrase_record.audio_file,
+                                       "播放" ~ phrase_record.word ~ "的方言录音") }}
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <p class="dialect-v2-empty">暂无词语数据</p>
+                    {% endif %}
+                </div>
+            </div>
+            <a class="dialect-v2-more"
+               href="{{ url_for('dialect_point_more', code=region.code, kind='phrase') }}">
+                <span>点击查看</span><span>更多数据</span>
+            </a>
+        </article>
+
+        <article class="dialect-v2-row">
+            <div class="dialect-v2-kind">语句</div>
+            <div class="dialect-v2-card">
+                <div class="dialect-v2-card-main">
+                    {% if sentence_record %}
+                    <p class="dialect-v2-sentence">{{ sentence_record.word }}</p>
+                    {% if sentence_record.audio_file %}
+                    <div class="dialect-v2-audio">
+                        {{ point_audio(sentence_record.audio_file, "播放该句子的方言录音") }}
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <p class="dialect-v2-empty">暂无语句数据</p>
+                    {% endif %}
+                </div>
+            </div>
+            <a class="dialect-v2-more"
+               href="{{ url_for('dialect_point_more', code=region.code, kind='sentence') }}">
+                <span>点击查看</span><span>更多数据</span>
+            </a>
+        </article>
+
+        <article class="dialect-v2-row">
+            <div class="dialect-v2-kind dialect-v2-kind--passage">长篇<br>语料</div>
+            <div class="dialect-v2-card">
+                <div class="dialect-v2-card-main">
+                    {% if passage_record %}
+                    <div class="dialect-v2-passage">
+                        <strong>{{ passage_record.topic }}</strong>
+                        <p>{{ passage_record.content }}</p>
+                    </div>
+                    {% if passage_record.audio_files %}
+                    <div class="dialect-v2-audio">
+                        {{ point_audio(
+                            passage_record.audio_files[0].audio_file,
+                            "播放" ~ passage_record.topic ~ "的方言录音"
+                        ) }}
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <p class="dialect-v2-empty">暂无长篇语料</p>
+                    {% endif %}
+                </div>
+            </div>
+            <a class="dialect-v2-more"
+               href="{{ url_for('dialect_point_more', code=region.code, kind='passage') }}">
+                <span>点击查看</span><span>更多数据</span>
+            </a>
+        </article>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/sr_common.js', v='20261105-dialect-v10') }}"></script>
+{% endblock %}
